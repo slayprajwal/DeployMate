@@ -1,0 +1,885 @@
+{
+  "types": [
+    {
+      "id": "build",
+      "name": "Build",
+      "checklist": [
+        "Run the same build locally with a clean install: `rm -rf node_modules && npm ci && npm run build`",
+        "Compare the Node, Python or Java version in CI with your local one and pin it",
+        "Scroll up to the first error in the log, later ones are usually knock-on effects",
+        "Check that every file the build imports is committed (case-sensitive paths matter on Linux)"
+      ]
+    },
+    {
+      "id": "runtime",
+      "name": "Runtime",
+      "checklist": [
+        "Open the runtime logs of the crashing instance and find the first stack trace",
+        "Reproduce with the production environment variables locally",
+        "Add guards or logging around the line the stack trace points to",
+        "Check memory and CPU limits on the instance"
+      ]
+    },
+    {
+      "id": "network",
+      "name": "Network",
+      "checklist": [
+        "Check the target host and port are correct for this environment",
+        "Test reachability from inside the server: `curl -v https://your-host/health`",
+        "Review firewall, security group and allowed-origin settings",
+        "Check the service you call is running and healthy"
+      ]
+    },
+    {
+      "id": "config",
+      "name": "Config",
+      "checklist": [
+        "List the environment variables your app reads and confirm each is set on the host",
+        "Make the app listen on `process.env.PORT` (or the platform's port) and 0.0.0.0",
+        "Validate config files: `npx yaml-lint file.yml` or your platform's validator",
+        "Check file and folder permissions for the user the app runs as"
+      ]
+    },
+    {
+      "id": "dependency",
+      "name": "Dependency",
+      "checklist": [
+        "Commit your lockfile and install with `npm ci` (or `pip install -r requirements.txt`)",
+        "Check the failing package supports your runtime version",
+        "Remove caches and reinstall: `npm cache clean --force`",
+        "Move packages needed at build time out of devDependencies if the host skips them"
+      ]
+    },
+    {
+      "id": "container",
+      "name": "Docker / K8s",
+      "checklist": [
+        "Look at the pod or container logs: `kubectl logs <pod> --previous`",
+        "Describe the pod for events: `kubectl describe pod <pod>`",
+        "Run the image locally: `docker run --rm -it <image>`",
+        "Check image name, tag and registry credentials"
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "type": "dependency",
+      "pattern": "cannot find module|module not found|can't resolve",
+      "title": "Missing module",
+      "cause": "A package or file that the code imports is not installed or the path is wrong. On the server, dependencies may not have been installed, or the import path differs in letter case.",
+      "fixes": [
+        {
+          "step": "Install the missing package and save it to package.json",
+          "command": "npm install <package-name>"
+        },
+        {
+          "step": "Make sure package.json and the lockfile are committed, then reinstall cleanly",
+          "command": "rm -rf node_modules && npm ci"
+        },
+        {
+          "step": "If it is your own file, check the path and its letter case match exactly (Linux is case-sensitive)",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "package.json",
+        "before": "\"dependencies\": {\n  \"cors\": \"^2.8.5\"\n}",
+        "after": "\"dependencies\": {\n  \"cors\": \"^2.8.5\",\n  \"express\": \"^4.19.2\"\n}",
+        "explain": [
+          "The error means Node looked in node_modules for 'express' and found nothing. That happens when a package is used in code but never added to package.json.",
+          "Adding it under \"dependencies\" tells npm to install it on every machine, including the server, not just yours.",
+          "Use \"dependencies\" rather than \"devDependencies\": many hosts skip dev packages in production.",
+          "Check: run npm ci locally from a clean folder, then start the app. If it starts, the server will too."
+        ]
+      }
+    },
+    {
+      "type": "dependency",
+      "pattern": "ERESOLVE|peer dep|conflicting peer dependency",
+      "title": "Peer dependency conflict",
+      "cause": "Two packages need different versions of the same library, so npm refuses to build the dependency tree.",
+      "fixes": [
+        {
+          "step": "See which packages need what",
+          "command": "npm ls <conflicting-package>"
+        },
+        {
+          "step": "Upgrade the package that needs the older version, if possible",
+          "command": "npm install <package>@latest"
+        },
+        {
+          "step": "As a temporary workaround, install with legacy peer resolution",
+          "command": "npm install --legacy-peer-deps"
+        }
+      ],
+      "code": {
+        "file": "package.json",
+        "before": "\"dependencies\": {\n  \"react\": \"^18.2.0\",\n  \"react-beautiful-dnd\": \"^13.1.1\"\n}",
+        "after": "\"dependencies\": {\n  \"react\": \"^18.2.0\",\n  \"@hello-pangea/dnd\": \"^16.6.0\"\n}\n// or keep the old package and add an .npmrc file with:\n// legacy-peer-deps=true",
+        "explain": [
+          "react-beautiful-dnd only declares support for React 17, while your app uses React 18, so npm 7+ refuses to install both.",
+          "The fix swaps it for @hello-pangea/dnd, a maintained fork with the same API that supports React 18, so the imports barely change.",
+          "The .npmrc alternative tells npm to ignore peer ranges. It unblocks the install but hides the mismatch, so use it only as a stopgap.",
+          "Check: npm ci should finish without ERESOLVE, then run your tests."
+        ]
+      }
+    },
+    {
+      "type": "dependency",
+      "pattern": "npm ci can only install|lock ?file.*(out of (date|sync)|not in sync)|frozen-lockfile",
+      "title": "Lockfile out of sync",
+      "cause": "package.json was changed without updating the lockfile, so a clean install in CI refuses to continue.",
+      "fixes": [
+        {
+          "step": "Regenerate the lockfile locally",
+          "command": "npm install"
+        },
+        {
+          "step": "Commit both files together",
+          "command": "git add package.json package-lock.json && git commit -m \"Update lockfile\""
+        }
+      ],
+      "code": {
+        "file": ".github/workflows/deploy.yml",
+        "before": "- run: npm install",
+        "after": "- run: npm ci   # fails fast if the lockfile is stale\n# locally, after changing package.json:\n#   npm install && git add package-lock.json",
+        "explain": [
+          "npm ci installs exactly what package-lock.json says and stops if package.json asks for something the lockfile does not have.",
+          "Running npm install locally rewrites the lockfile to match package.json; committing it gives CI the same picture.",
+          "Keep npm ci in CI: it is faster and guarantees every deploy gets the same versions.",
+          "Check: git status should show package-lock.json changed; push both files together."
+        ]
+      }
+    },
+    {
+      "type": "dependency",
+      "pattern": "No matching distribution found|Could not find a version that satisfies",
+      "title": "Python package version not available",
+      "cause": "pip cannot find that package version for this Python version or platform.",
+      "fixes": [
+        {
+          "step": "Check which Python version the server uses",
+          "command": "python --version"
+        },
+        {
+          "step": "Relax or change the version pin in requirements.txt",
+          "command": ""
+        },
+        {
+          "step": "Upgrade pip before installing",
+          "command": "python -m pip install --upgrade pip"
+        }
+      ],
+      "code": {
+        "file": "requirements.txt",
+        "before": "numpy==1.21.0",
+        "after": "numpy>=1.26,<3   # versions that support Python 3.12",
+        "explain": [
+          "numpy 1.21 has no prebuilt files for newer Python versions, so pip finds nothing it can install.",
+          "The new pin allows any version from 1.26 up, which supports current Python, while blocking a future major version that could break your code.",
+          "Check: python --version on the server, then pip install -r requirements.txt in a fresh virtual environment."
+        ]
+      }
+    },
+    {
+      "type": "dependency",
+      "pattern": "ModuleNotFoundError|ImportError: No module named",
+      "title": "Python module not installed",
+      "cause": "The Python package is not installed in the environment the app runs in.",
+      "fixes": [
+        {
+          "step": "Add the package to requirements.txt and reinstall",
+          "command": "pip install -r requirements.txt"
+        },
+        {
+          "step": "Make sure the app runs in the same virtual environment where packages were installed",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "requirements.txt",
+        "before": "flask",
+        "after": "flask\nrequests   # the module that was missing",
+        "explain": [
+          "Python raises ModuleNotFoundError when the import is not installed in the environment the app is actually running in.",
+          "Listing the package in requirements.txt makes the build install it on the server.",
+          "If it is installed locally but not on the server, you are probably running a different virtual environment locally. Freeze from the right one: pip freeze > requirements.txt.",
+          "Check: start the app in a fresh virtual environment after installing from the file."
+        ]
+      }
+    },
+    {
+      "type": "build",
+      "pattern": "JavaScript heap out of memory|FATAL ERROR: .*Allocation failed",
+      "title": "Build ran out of memory",
+      "cause": "The build process used more memory than Node allows by default.",
+      "fixes": [
+        {
+          "step": "Give Node more memory for the build",
+          "command": "NODE_OPTIONS=--max-old-space-size=4096 npm run build"
+        },
+        {
+          "step": "Use a bigger build machine in CI, or split large bundles",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "package.json",
+        "before": "\"scripts\": {\n  \"build\": \"vite build\"\n}",
+        "after": "\"scripts\": {\n  \"build\": \"NODE_OPTIONS=--max-old-space-size=4096 vite build\"\n}",
+        "explain": [
+          "Node caps its memory (often around 2 to 4 GB). Large bundles, source maps or many pages can go past it during a build.",
+          "NODE_OPTIONS=--max-old-space-size=4096 raises the cap to 4 GB just for the build command.",
+          "The build machine must really have that memory; if CI has less, pick a larger runner or set the value lower.",
+          "On Windows shells, use the cross-env package: cross-env NODE_OPTIONS=... vite build."
+        ]
+      }
+    },
+    {
+      "type": "build",
+      "pattern": "error TS\\d+",
+      "title": "TypeScript type error",
+      "cause": "The TypeScript compiler found a type mismatch, so the build stops.",
+      "fixes": [
+        {
+          "step": "Run the type check locally to see every error",
+          "command": "npx tsc --noEmit"
+        },
+        {
+          "step": "Fix the type at the file and line shown, or update outdated @types packages",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "src/user.ts",
+        "before": "const age: number = req.query.age;",
+        "after": "const age: number = Number(req.query.age ?? 0);",
+        "explain": [
+          "TS2322 means a value of one type is assigned to a variable declared as another. Query parameters always arrive as strings (or undefined).",
+          "Number(...) converts the string to a number, and ?? 0 gives a default when the parameter is missing, so the type is always number.",
+          "This fixes the type and the real bug: without conversion, age + 1 would have produced '301' instead of 31.",
+          "Check: npx tsc --noEmit should report zero errors."
+        ]
+      }
+    },
+    {
+      "type": "build",
+      "pattern": "SyntaxError|Unexpected token",
+      "title": "Syntax error",
+      "cause": "The code has invalid syntax, or a newer syntax is used on an older runtime version.",
+      "fixes": [
+        {
+          "step": "Open the file and line in the message and fix the syntax",
+          "command": ""
+        },
+        {
+          "step": "Check the runtime version on the server matches your local one",
+          "command": "node --version"
+        },
+        {
+          "step": "Set the version in package.json under \"engines\" so the host uses it",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "package.json",
+        "before": "{\n  \"name\": \"app\"\n}",
+        "after": "{\n  \"name\": \"app\",\n  \"engines\": { \"node\": \">=20\" }\n}",
+        "explain": [
+          "Syntax that works locally but fails on the server usually means the server runs an older Node that does not know newer syntax.",
+          "The \"engines\" field declares which Node version the app needs. Most hosts (Vercel, Render, Heroku, Netlify) read it and install that version.",
+          "If the error points to your own file instead, open that line: a missing bracket or comma is the usual cause.",
+          "Check: node --version on the host should now match."
+        ]
+      }
+    },
+    {
+      "type": "build",
+      "pattern": "missing script|npm ERR! Missing script",
+      "title": "Build script missing",
+      "cause": "The deploy runs an npm script (often \"build\" or \"start\") that is not in package.json.",
+      "fixes": [
+        {
+          "step": "Add the script to package.json, e.g. \"build\": \"vite build\" or \"start\": \"node server.js\"",
+          "command": ""
+        },
+        {
+          "step": "Or change the build command in your hosting settings to one that exists",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "package.json",
+        "before": "\"scripts\": {\n  \"dev\": \"vite\"\n}",
+        "after": "\"scripts\": {\n  \"dev\": \"vite\",\n  \"build\": \"vite build\",\n  \"start\": \"node server.js\"\n}",
+        "explain": [
+          "Hosts run fixed commands, usually npm run build and then npm start. If a script is not in package.json, npm stops with Missing script.",
+          "The added scripts give the host a way to build (vite build) and to run the server (node server.js).",
+          "Adjust the commands to your stack, e.g. next build / next start, or react-scripts build.",
+          "Check: run npm run build and npm start locally."
+        ]
+      }
+    },
+    {
+      "type": "build",
+      "pattern": "ELIFECYCLE|exit(ed)? with (code|status) 1|Command failed with exit code",
+      "title": "A build step failed",
+      "cause": "This line only says a step failed. The real cause is in the lines just above it.",
+      "fixes": [
+        {
+          "step": "Scroll up in the log to the first red error and paste that part here",
+          "command": ""
+        },
+        {
+          "step": "Run the same command locally to see the full output",
+          "command": "npm run build"
+        }
+      ],
+      "code": {
+        "file": "terminal",
+        "before": "",
+        "after": "npm run build 2>&1 | tee build.log\ngrep -n -m1 -i \"error\" build.log   # the first error is the real one",
+        "explain": [
+          "ELIFECYCLE and exit code 1 only say that some command failed; the real message is above it in the log.",
+          "Saving the output with tee and searching for the first 'error' line jumps straight to the root cause.",
+          "Later errors are often side effects of the first one, so fix the first and rebuild.",
+          "Paste the first error into DeployMate for a specific fix."
+        ]
+      }
+    },
+    {
+      "type": "runtime",
+      "pattern": "Cannot read propert(y|ies) of (undefined|null)|undefined is not an object|is not a function",
+      "title": "Accessing something that is undefined",
+      "cause": "The code uses a value that does not exist at that moment, often missing data from an API or an unset environment variable.",
+      "fixes": [
+        {
+          "step": "Go to the file and line in the stack trace and log the value before it is used",
+          "command": ""
+        },
+        {
+          "step": "Add a guard, e.g. use optional chaining: obj?.prop",
+          "command": ""
+        },
+        {
+          "step": "Check the environment variables and API responses in production match your local ones",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "src/profile.js",
+        "before": "const city = user.address.city;",
+        "after": "const city = user?.address?.city ?? 'Unknown';",
+        "explain": [
+          "user.address is undefined for some users, so reading .city from it throws and crashes the request.",
+          "Optional chaining (?.) stops and returns undefined instead of throwing when a step is missing.",
+          "?? 'Unknown' supplies a fallback so the rest of the code gets a usable string.",
+          "Also check why the data is missing: an API change or a database row without an address may be the real cause."
+        ]
+      }
+    },
+    {
+      "type": "runtime",
+      "pattern": "ReferenceError|is not defined",
+      "title": "Variable not defined",
+      "cause": "The code uses a name that was never declared or imported, or that only exists in the browser (like window) and is run on the server.",
+      "fixes": [
+        {
+          "step": "Import or declare the name at the top of the file",
+          "command": ""
+        },
+        {
+          "step": "If it is a browser-only object, only use it in client-side code",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "src/page.js",
+        "before": "const width = window.innerWidth;",
+        "after": "const width = typeof window !== 'undefined' ? window.innerWidth : 1024;",
+        "explain": [
+          "window exists only in the browser. Server-side rendering (Next.js, Nuxt) runs the same code in Node, where window is not defined.",
+          "typeof window !== 'undefined' is the safe way to test for it without throwing.",
+          "On the server it falls back to a default width; in the browser it reads the real one.",
+          "For React, you can also move browser-only code into useEffect, which only runs in the browser."
+        ]
+      }
+    },
+    {
+      "type": "container",
+      "pattern": "OOMKilled|exit code 137|Killed\\b",
+      "title": "Process killed for using too much memory",
+      "cause": "The container or process went over its memory limit and was killed by the system.",
+      "fixes": [
+        {
+          "step": "Raise the memory limit for the service or pod",
+          "command": ""
+        },
+        {
+          "step": "Look for memory leaks or very large in-memory data",
+          "command": ""
+        },
+        {
+          "step": "Check current usage",
+          "command": "kubectl top pod"
+        }
+      ],
+      "code": {
+        "file": "k8s/deployment.yaml",
+        "before": "resources:\n  limits:\n    memory: \"256Mi\"",
+        "after": "resources:\n  requests:\n    memory: \"512Mi\"\n  limits:\n    memory: \"1Gi\"",
+        "explain": [
+          "Exit code 137 / OOMKilled means the container used more than its memory limit, so Kubernetes killed it.",
+          "requests tells the scheduler how much memory to reserve; limits is the hard ceiling before a kill.",
+          "Raising the limit to 1Gi gives headroom; set it based on real usage from kubectl top pod.",
+          "If memory keeps climbing over time, it is a leak and a bigger limit only delays the crash."
+        ]
+      }
+    },
+    {
+      "type": "runtime",
+      "pattern": "Segmentation fault|SIGSEGV",
+      "title": "Native crash (segfault)",
+      "cause": "A native module crashed, often because it was built for a different OS or CPU than the server.",
+      "fixes": [
+        {
+          "step": "Rebuild native modules on the target platform",
+          "command": "npm rebuild"
+        },
+        {
+          "step": "Do not commit node_modules; install inside the server or Docker image",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "Dockerfile",
+        "before": "COPY node_modules ./node_modules\nCOPY . .",
+        "after": "COPY package*.json ./\nRUN npm ci\nCOPY . .",
+        "explain": [
+          "Native modules (bcrypt, sharp, sqlite) are compiled for a specific OS and CPU. Copying node_modules from a Mac into a Linux image gives the wrong binaries.",
+          "The fixed Dockerfile copies only package files and runs npm ci inside the image, so modules are built for the image's platform.",
+          "Copying package*.json first also lets Docker cache the install layer for faster rebuilds.",
+          "Add node_modules to .dockerignore so it is never copied in."
+        ]
+      }
+    },
+    {
+      "type": "network",
+      "pattern": "ECONNREFUSED|connection refused",
+      "title": "Connection refused",
+      "cause": "Nothing is listening at that host and port, or the service is down. Inside Docker, localhost points to the container itself.",
+      "fixes": [
+        {
+          "step": "Check the service you are calling is running and on the right port",
+          "command": ""
+        },
+        {
+          "step": "In Docker Compose, use the service name as host instead of localhost",
+          "command": ""
+        },
+        {
+          "step": "Test from the server",
+          "command": "curl -v http://<host>:<port>"
+        }
+      ],
+      "code": {
+        "file": ".env",
+        "before": "DATABASE_URL=postgres://app:secret@localhost:5432/app",
+        "after": "# in Docker Compose, use the service name, not localhost\nDATABASE_URL=postgres://app:secret@db:5432/app",
+        "explain": [
+          "Inside a container, localhost means the container itself, not your database. Nothing listens on 5432 there, so the connection is refused.",
+          "Docker Compose gives each service a host name equal to its service name, so 'db' reaches the database container.",
+          "On a cloud host, use the database's real host name or private URL from the provider instead.",
+          "Check: from the app container run nc -zv db 5432."
+        ]
+      }
+    },
+    {
+      "type": "network",
+      "pattern": "ETIMEDOUT|timed? ?out|ESOCKETTIMEDOUT",
+      "title": "Connection timed out",
+      "cause": "The request got no answer in time. A firewall, security group or wrong address usually blocks it.",
+      "fixes": [
+        {
+          "step": "Allow the server's IP or security group on the target (e.g. the database)",
+          "command": ""
+        },
+        {
+          "step": "Check the host name and port",
+          "command": ""
+        },
+        {
+          "step": "Increase the timeout only after confirming the target is reachable",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "src/db.js",
+        "before": "const pool = new Pool({ connectionString: process.env.DATABASE_URL });",
+        "after": "const pool = new Pool({\n  connectionString: process.env.DATABASE_URL,\n  connectionTimeoutMillis: 10000, // fail clearly instead of hanging\n});",
+        "explain": [
+          "A timeout means packets get no answer, usually because a firewall or security group drops them.",
+          "The code change makes the app fail after 10 seconds with a clear error instead of hanging.",
+          "The real fix is network access: allow the app's IP or security group on the database's inbound rules.",
+          "Check: from the server, nc -zv <db-host> 5432 should say succeeded."
+        ]
+      }
+    },
+    {
+      "type": "network",
+      "pattern": "ENOTFOUND|getaddrinfo|Could not resolve host|NXDOMAIN",
+      "title": "Host name not found (DNS)",
+      "cause": "The host name cannot be resolved. It may be misspelled, or the DNS record does not exist yet.",
+      "fixes": [
+        {
+          "step": "Check the host name for typos",
+          "command": ""
+        },
+        {
+          "step": "Look up the DNS record",
+          "command": "nslookup <host>"
+        },
+        {
+          "step": "New DNS records can take time to spread; wait and retry",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": ".env",
+        "before": "API_URL=https://api.exmaple.com",
+        "after": "API_URL=https://api.example.com",
+        "explain": [
+          "ENOTFOUND means DNS has no record for the host name, here because of a typo: exmaple instead of example.",
+          "Correcting the URL in the environment points the app at a host that exists.",
+          "If spelling is right, the record may be new and still spreading, or the host is private and only resolvable inside a network.",
+          "Check: nslookup api.example.com from the server."
+        ]
+      }
+    },
+    {
+      "type": "network",
+      "pattern": "CORS|Access-Control-Allow-Origin",
+      "title": "Blocked by CORS",
+      "cause": "The browser blocked a request because the API does not allow your site's origin.",
+      "fixes": [
+        {
+          "step": "Add your deployed site URL to the API's allowed origins",
+          "command": ""
+        },
+        {
+          "step": "For Express, use the cors package with your origin",
+          "command": "app.use(require(\"cors\")({ origin: \"https://your-site.com\" }))"
+        },
+        {
+          "step": "Make sure the API also answers OPTIONS (preflight) requests",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "server.js",
+        "before": "const app = express();",
+        "after": "const cors = require('cors');\nconst app = express();\napp.use(cors({ origin: ['https://your-site.com'] }));",
+        "explain": [
+          "Browsers block a page from reading responses from another origin unless that server sends Access-Control-Allow-Origin.",
+          "The cors middleware adds those headers and answers preflight OPTIONS requests automatically.",
+          "Listing your exact site origin is safer than allowing all origins with '*', especially with cookies or auth headers.",
+          "app.use(cors(...)) must come before your routes so every response gets the headers."
+        ]
+      }
+    },
+    {
+      "type": "network",
+      "pattern": "certificate|SSL|TLS|self[- ]signed|CERT_",
+      "title": "TLS / certificate problem",
+      "cause": "The certificate is expired, self-signed, or for a different domain.",
+      "fixes": [
+        {
+          "step": "Check the certificate and its expiry",
+          "command": "openssl s_client -connect <host>:443 -servername <host>"
+        },
+        {
+          "step": "Renew or reissue the certificate for the exact domain",
+          "command": ""
+        },
+        {
+          "step": "Never turn off certificate checks in production",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "server.js",
+        "before": "process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // unsafe",
+        "after": "// remove the line above and trust the right CA instead:\n// NODE_EXTRA_CA_CERTS=/etc/ssl/certs/company-ca.pem node server.js",
+        "explain": [
+          "Setting NODE_TLS_REJECT_UNAUTHORIZED to 0 turns off certificate checks for every request, which allows man-in-the-middle attacks.",
+          "NODE_EXTRA_CA_CERTS adds your company's or provider's CA certificate to the trusted list, so checks stay on and pass.",
+          "If the certificate expired or names another domain, the fix is on the server: renew or reissue it.",
+          "Check: openssl s_client -connect host:443 shows the chain and expiry."
+        ]
+      }
+    },
+    {
+      "type": "network",
+      "pattern": "\\b(502|503|504)\\b|Bad Gateway|Gateway Time-?out|Service Unavailable",
+      "title": "Gateway error (502/503/504)",
+      "cause": "The proxy or load balancer could not get a healthy answer from your app, often because it crashed, is still starting, or listens on the wrong port.",
+      "fixes": [
+        {
+          "step": "Check the app logs for a crash on start",
+          "command": ""
+        },
+        {
+          "step": "Make sure the app listens on the port the platform expects, on 0.0.0.0",
+          "command": ""
+        },
+        {
+          "step": "Check the health check path returns 200",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "server.js",
+        "before": "app.listen(3000, 'localhost');",
+        "after": "const port = process.env.PORT || 3000;\napp.listen(port, '0.0.0.0', () => console.log('listening on', port));\napp.get('/health', (req, res) => res.send('ok'));",
+        "explain": [
+          "The load balancer forwards traffic to the port in PORT. An app hard-coded to 3000 on localhost is unreachable from outside the container.",
+          "Reading process.env.PORT and binding to 0.0.0.0 makes the app listen where the platform sends traffic.",
+          "The /health route gives the platform a quick check that the app is up, so it stops sending traffic to a dead instance.",
+          "Check: the app log should print 'listening on' with the platform's port."
+        ]
+      }
+    },
+    {
+      "type": "config",
+      "pattern": "EADDRINUSE|address already in use",
+      "title": "Port already in use",
+      "cause": "Another process is already using that port.",
+      "fixes": [
+        {
+          "step": "Find what uses the port",
+          "command": "lsof -i :<port>"
+        },
+        {
+          "step": "Stop it, or run the app on another port",
+          "command": ""
+        },
+        {
+          "step": "On hosting platforms, read the port from the PORT environment variable",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "server.js",
+        "before": "app.listen(3000);",
+        "after": "const port = process.env.PORT || 3000;\napp.listen(port);",
+        "explain": [
+          "EADDRINUSE means another process (often an old copy of your app) already holds port 3000.",
+          "Reading the port from PORT lets you run on another port locally and lets hosts assign one.",
+          "Locally, free the port with lsof -i :3000 and kill <pid>, or run PORT=3001 npm start.",
+          "Check: the app starts without the error."
+        ]
+      }
+    },
+    {
+      "type": "config",
+      "pattern": "EACCES|permission denied|EPERM",
+      "title": "Permission denied",
+      "cause": "The app's user cannot read, write or run that file, or tries to use a port below 1024.",
+      "fixes": [
+        {
+          "step": "Fix ownership or permissions of the file",
+          "command": "chmod +x <script> or chown <user> <path>"
+        },
+        {
+          "step": "Use a port above 1024 for non-root users",
+          "command": ""
+        },
+        {
+          "step": "Do not run npm install with sudo",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "Dockerfile",
+        "before": "COPY start.sh .\nCMD [\"./start.sh\"]",
+        "after": "COPY --chmod=755 start.sh .\nUSER node\nCMD [\"./start.sh\"]",
+        "explain": [
+          "The script was copied without execute permission, so the container cannot run it.",
+          "COPY --chmod=755 sets execute permission while copying (needs BuildKit, the default in current Docker).",
+          "USER node runs the app as a non-root user, which is safer; make sure that user can read the app files.",
+          "Check: docker run --rm <image> ls -l start.sh should show -rwxr-xr-x."
+        ]
+      }
+    },
+    {
+      "type": "config",
+      "pattern": "process\\.env|environment variable|env var|is not set|missing.*(key|secret|token)|DATABASE_URL|API_KEY",
+      "title": "Missing environment variable",
+      "cause": "The app needs a setting (like a key or database URL) that is not set on the server.",
+      "fixes": [
+        {
+          "step": "List what the app needs from .env.example or the code",
+          "command": ""
+        },
+        {
+          "step": "Add each value in your host's environment settings, then redeploy",
+          "command": ""
+        },
+        {
+          "step": "Never commit real secrets to the repository",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "src/config.js",
+        "before": "const apiKey = process.env.API_KEY;",
+        "after": "const apiKey = process.env.API_KEY;\nif (!apiKey) throw new Error('API_KEY is not set. Add it in your host settings.');",
+        "explain": [
+          "The app read API_KEY, got undefined, and failed later in a confusing place.",
+          "The check fails immediately at startup with a message that says exactly which variable is missing.",
+          "Set the value in your host's environment settings (not in the repository) and redeploy.",
+          "Keep a .env.example file listing every variable the app needs, without real values."
+        ]
+      }
+    },
+    {
+      "type": "config",
+      "pattern": "YAML|yaml|mapping values are not allowed|did not find expected key|invalid workflow",
+      "title": "Invalid YAML config",
+      "cause": "A config file (CI workflow, docker-compose, Kubernetes) has bad indentation or syntax.",
+      "fixes": [
+        {
+          "step": "Validate the file",
+          "command": "npx yaml-lint <file>.yml"
+        },
+        {
+          "step": "Use spaces, not tabs, and check indentation on the line in the error",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": ".github/workflows/deploy.yml",
+        "before": "jobs:\n  build:\n  runs-on: ubuntu-latest\n    steps:\n      - run: npm ci",
+        "after": "jobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm ci",
+        "explain": [
+          "YAML uses indentation for structure. runs-on was at the same level as build, so it was not inside the job.",
+          "Indenting runs-on and steps under build makes them belong to that job.",
+          "Use spaces only; a single tab breaks YAML.",
+          "Check: npx yaml-lint file.yml, or GitHub's workflow editor, which shows errors inline."
+        ]
+      }
+    },
+    {
+      "type": "container",
+      "pattern": "CrashLoopBackOff|Back-off restarting failed container",
+      "title": "Pod keeps crashing (CrashLoopBackOff)",
+      "cause": "The container starts and exits again and again. The real error is in the previous container's logs.",
+      "fixes": [
+        {
+          "step": "Read the logs of the last crash",
+          "command": "kubectl logs <pod> --previous"
+        },
+        {
+          "step": "Check events for the pod",
+          "command": "kubectl describe pod <pod>"
+        },
+        {
+          "step": "Check environment variables, secrets and the start command",
+          "command": ""
+        }
+      ],
+      "code": {
+        "file": "k8s/deployment.yaml",
+        "before": "containers:\n  - name: app\n    image: myapp:1.2.0",
+        "after": "containers:\n  - name: app\n    image: myapp:1.2.0\n    envFrom:\n      - secretRef: { name: app-env }\n    readinessProbe:\n      httpGet: { path: /health, port: 3000 }",
+        "explain": [
+          "CrashLoopBackOff means the app starts and exits again; the usual causes are missing settings or a failed start.",
+          "envFrom loads all variables from the app-env secret into the container, fixing crashes from missing config.",
+          "The readinessProbe sends traffic only once /health answers, so a slow start is not treated as a failure.",
+          "Check: kubectl logs <pod> --previous shows the crash message if it still fails."
+        ]
+      }
+    },
+    {
+      "type": "container",
+      "pattern": "ImagePullBackOff|ErrImagePull|pull access denied|manifest unknown",
+      "title": "Image cannot be pulled",
+      "cause": "The image name or tag is wrong, or the cluster cannot log in to the registry.",
+      "fixes": [
+        {
+          "step": "Check the image name and tag exist in the registry",
+          "command": ""
+        },
+        {
+          "step": "Add registry credentials as an imagePullSecret",
+          "command": "kubectl create secret docker-registry regcred --docker-server=<registry> --docker-username=<user> --docker-password=<token>"
+        }
+      ],
+      "code": {
+        "file": "k8s/deployment.yaml",
+        "before": "spec:\n  containers:\n    - image: ghcr.io/acme/app:latset",
+        "after": "spec:\n  imagePullSecrets:\n    - name: regcred\n  containers:\n    - image: ghcr.io/acme/app:1.4.2",
+        "explain": [
+          "The tag had a typo (latset) and the registry is private, so the pull failed twice over.",
+          "imagePullSecrets gives the cluster credentials for the private registry.",
+          "Pinning an exact version tag (1.4.2) instead of latest makes deploys repeatable and easy to roll back.",
+          "Check: kubectl describe pod <pod> should show Successfully pulled image."
+        ]
+      }
+    },
+    {
+      "type": "container",
+      "pattern": "COPY failed|failed to compute cache key|no such file or directory.*Dockerfile|failed to solve",
+      "title": "Docker build cannot find a file",
+      "cause": "The Dockerfile copies a file that is not in the build context, or it is excluded by .dockerignore.",
+      "fixes": [
+        {
+          "step": "Check the path is relative to the build context folder",
+          "command": ""
+        },
+        {
+          "step": "Check .dockerignore does not exclude it",
+          "command": ""
+        },
+        {
+          "step": "Build from the right folder",
+          "command": "docker build -t app ."
+        }
+      ],
+      "code": {
+        "file": ".dockerignore",
+        "before": "*\n!src",
+        "after": "node_modules\n.git\n# no longer ignores package.json, which the Dockerfile copies",
+        "explain": [
+          "'*' then '!src' in .dockerignore excluded everything except src, so package.json was not in the build context.",
+          "The fixed file excludes only what should never be copied (node_modules, .git).",
+          "COPY paths are relative to the build context, the folder passed to docker build (usually '.').",
+          "Check: docker build -t app . should get past the COPY step."
+        ]
+      }
+    },
+    {
+      "type": "container",
+      "pattern": "exec format error",
+      "title": "Image built for the wrong CPU",
+      "cause": "The image was built on one CPU type (e.g. Apple Silicon arm64) and runs on another (amd64).",
+      "fixes": [
+        {
+          "step": "Build for the server's platform",
+          "command": "docker buildx build --platform linux/amd64 -t app ."
+        }
+      ],
+      "code": {
+        "file": "Dockerfile",
+        "before": "FROM node:20-alpine",
+        "after": "FROM --platform=linux/amd64 node:20-alpine",
+        "explain": [
+          "Images built on Apple Silicon are arm64 by default; most servers are amd64, so the binary cannot run (exec format error).",
+          "--platform=linux/amd64 makes Docker build for the server's CPU.",
+          "Alternatively build in CI with docker buildx build --platform linux/amd64,linux/arm64 for both.",
+          "Check: docker image inspect app --format '{{.Architecture}}' should print amd64."
+        ]
+      }
+    }
+  ]
+}

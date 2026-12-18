@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeployMate AI: find out why your deploy failed</title>
+<meta name="description" content="Paste a build or deploy error, or upload a screenshot. DeployMate AI names the cause and gives you the fix, with commands and corrected code.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Three brand colours only: ink, paper, green. Everything else is a tint of ink. */
+:root{--ink:#14212b;--paper:#f7f7f4;--green:#1d7a4c;--line:#14212b26;--soft:#14212b0d;--mute:#14212bb3;--s1:8px;--s2:16px;--s3:24px;--s4:48px;--s5:96px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 "IBM Plex Sans",system-ui,sans-serif}
+h1,h2,h3,h4,h5{margin:0 0 var(--s2);line-height:1.2;font-weight:600}
+h1{font-size:clamp(30px,4vw,42px);max-width:20ch}
+h2{font-size:28px}
+h3{font-size:19px}
+h4{font-size:17px;margin:0}
+p{margin:0 0 var(--s2);max-width:62ch}
+a{color:var(--green)}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+pre{overflow-x:auto;margin:0}
+code{overflow-wrap:anywhere}
+button,textarea,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--green);outline-offset:4px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 var(--s3)}
+
+/* header */
+header{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:var(--s3);min-height:64px;flex-wrap:wrap}
+.brand{font-weight:600;font-size:18px;color:var(--ink);text-decoration:none;margin-right:auto}
+nav{display:flex;gap:var(--s3);flex-wrap:wrap}
+nav a{color:var(--ink);text-decoration:none;padding:var(--s1) 0}
+nav a:hover{text-decoration:underline}
+
+/* sections */
+section{padding:var(--s5) 0;border-bottom:1px solid var(--line)}
+.lede{font-size:19px;color:var(--mute)}
+.intro{margin-bottom:var(--s4)}
+
+/* one button style; .small only changes size */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s1);min-height:44px;padding:12px 20px;border:2px solid var(--green);border-radius:4px;background:var(--green);color:var(--paper);font-weight:600;text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--ink);border-color:var(--ink)}
+.btn:disabled{opacity:.6;cursor:progress}
+.btn.small{min-height:36px;padding:4px 12px;font-size:15px}
+.btn[aria-pressed="false"]{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn[aria-pressed="false"]:hover{border-color:var(--ink)}
+.row{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+
+/* homepage */
+.home .wrap{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4);align-items:center}
+.home figure{margin:0}
+.home img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:4px}
+.home figcaption{font-size:14px;color:var(--mute);margin-top:var(--s1)}
+@media (max-width:820px){.home .wrap{grid-template-columns:1fr}}
+
+/* diagnose form */
+.field{margin-bottom:var(--s3)}
+.field>label,.field>.label{display:block;font-weight:600;margin-bottom:var(--s1)}
+textarea{width:100%;min-height:180px;padding:var(--s2);border:1px solid var(--line);border-radius:4px;background:#fff;font:14px/1.5 "JetBrains Mono",monospace;resize:vertical}
+.drop{border:1px dashed var(--line);border-radius:4px;padding:var(--s2);background:#fff}
+.drop.over{border-color:var(--green)}
+.drop p{margin:0 0 var(--s2)}
+#preview{max-width:100%;max-height:240px;display:block;margin-bottom:var(--s2);border-radius:4px}
+.examples{margin-top:var(--s3);font-size:15px;color:var(--mute)}
+.examples button{background:none;border:0;padding:4px 8px;color:var(--green);text-decoration:underline;cursor:pointer}
+.hint{font-size:15px;color:var(--mute);margin-top:var(--s2)}
+
+/* result */
+.res{margin-top:var(--s4);padding:var(--s3);background:#fff;border:1px solid var(--line);border-left:4px solid var(--green);border-radius:4px}
+.res ol,.res ul{padding-left:var(--s3);margin:0 0 var(--s3)}
+.res li{margin-bottom:var(--s1)}
+.meta{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s2);font-size:14px;color:var(--mute);margin-bottom:var(--s2)}
+.tag{padding:4px 8px;border:1px solid var(--line);border-radius:4px}
+.tag.hi{border-color:var(--green);color:var(--green)}
+.soltop{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin:var(--s3) 0 var(--s2);flex-wrap:wrap}
+.file{font:14px "JetBrains Mono",monospace;color:var(--mute)}
+.cmd{display:flex;align-items:center;gap:var(--s1);margin-top:var(--s1);padding:var(--s1) var(--s2);background:var(--soft);border-radius:4px}
+.cmd code{flex:1}
+.code{position:relative;margin-bottom:var(--s2);padding:var(--s2);background:var(--soft);border-radius:4px}
+.code>span{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-bottom:var(--s1)}
+.code.good{background:#1d7a4c14}
+.code.good>span{color:var(--green)}
+.code>button{position:absolute;top:var(--s1);right:var(--s1)}
+.explain h5{font-size:16px;margin-bottom:var(--s1)}
+/* inline copy buttons rendered by the script share the button style */
+.del{align-self:start}
+.cmd button,.code>button,.del{min-height:32px;padding:4px 12px;border:2px solid var(--green);border-radius:4px;background:var(--green);color:var(--paper);font-size:14px;font-weight:600;cursor:pointer}
+
+/* services list: rows, not cards */
+.services{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.services li{display:grid;grid-template-columns:220px 1fr;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.services p{margin:0 0 var(--s1)}
+.services small{color:var(--mute);font-size:15px}
+@media (max-width:700px){.services li{grid-template-columns:1fr;gap:var(--s1)}}
+.steps{padding-left:var(--s3);margin:0}
+.steps li{margin-bottom:var(--s2);max-width:62ch}
+
+/* history */
+.htop{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s2);flex-wrap:wrap}
+.hrow{display:grid;grid-template-columns:1fr auto;gap:var(--s2);padding:var(--s2) 0;border-bottom:1px solid var(--line)}
+.hrow>button[data-i]{text-align:left;background:none;border:0;padding:0;cursor:pointer}
+.hrow>button[data-i]:hover h3{text-decoration:underline}
+.hrow h3{margin-bottom:var(--s1)}
+.hrow code{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow .sol{grid-column:1/-1}
+.hrow summary{cursor:pointer;color:var(--green);font-size:15px}
+.hrow .res{margin-top:var(--s2)}
+.empty{color:var(--mute)}
+
+/* contact + footer */
+.contact dl{display:grid;grid-template-columns:160px 1fr;gap:var(--s1) var(--s3);margin:0}
+.contact dt{font-weight:600}
+.contact dd{margin:0 0 var(--s2);overflow-wrap:anywhere}
+@media (max-width:600px){.contact dl{grid-template-columns:1fr}.contact dd{margin-bottom:var(--s2)}}
+footer{padding:var(--s4) 0;font-size:15px;color:var(--mute)}
+footer .wrap{display:flex;justify-content:space-between;gap:var(--s2);flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#top">DeployMate AI</a>
+  <nav aria-label="Main"><a href="#diagnose">Diagnose</a><a href="#services">What it fixes</a><a href="#history">History</a><a href="#contact">Contact</a></nav>
+</div></header>
+
+<main id="top">
+  <section class="home"><div class="wrap">
+    <div>
+      <h1>DeployMate AI tells you why your deploy failed and how to fix it.</h1>
+      <p class="lede">Paste the error or upload a screenshot. You get the likely cause, the steps to fix it, and the corrected code.</p>
+      <div class="row"><a class="btn" href="#diagnose">Diagnose an error</a></div>
+    </div>
+    <figure>
+      <img src="/img/diagnosis.png" width="1424" height="1030" alt="A DeployMate diagnosis of an npm peer dependency conflict, showing the likely cause and three fix steps with commands to copy">
+      <figcaption>A real diagnosis from DeployMate: an npm peer dependency conflict.</figcaption>
+    </figure>
+  </div></section>
+
+  <section id="diagnose"><div class="wrap">
+    <form id="diagnoseForm" novalidate>
+      <div class="intro">
+        <h2>Diagnose an error</h2>
+        <p>28 common deploy failures are matched on the server without calling the AI. Screenshots and unfamiliar errors are read by Gemini.</p>
+      </div>
+      <div class="field">
+        <span class="label" id="typeLabel">1. What kind of error is it?</span>
+        <div class="row" id="chips" role="group" aria-labelledby="typeLabel"></div>
+      </div>
+      <div class="field">
+        <label for="err">2. Paste the error or log</label>
+        <textarea id="err" autocomplete="off" placeholder="Error: Cannot find module 'express'&#10;    at Function.Module._resolveFilename ..."></textarea>
+      </div>
+      <div class="field">
+        <span class="label">Or upload a screenshot</span>
+        <div class="drop" id="drop">
+          <img id="preview" alt="Uploaded error screenshot" hidden>
+          <p id="dropText">Drag an image here, paste it, or choose a file. PNG, JPG or WebP, up to 5 MB.</p>
+          <div class="row">
+            <label class="btn small" for="file">Choose image</label>
+            <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+            <button type="button" class="btn small" id="clearImg" hidden>Remove image</button>
+          </div>
+        </div>
+      </div>
+      <button class="btn" id="go" type="submit">Diagnose error</button>
+      <div class="examples" id="examples" role="group" aria-label="Fill in an example error">Fill in an example:</div>
+      <p class="hint" id="mode">Connecting to the DeployMate server…</p>
+      <div id="result" aria-live="polite"></div>
+    </form>
+  </div></section>
+
+  <section id="services"><div class="wrap">
+    <div class="intro">
+      <h2>What DeployMate fixes</h2>
+      <p>Pick the type that matches your error. It tells DeployMate where to look first.</p>
+    </div>
+    <ul class="services" id="serviceList"></ul>
+  </div></section>
+
+  <section id="how"><div class="wrap">
+    <h2>How a diagnosis works</h2>
+    <ol class="steps">
+      <li><strong>You say what failed.</strong> The error type narrows the search, so a vague message still lands on the right fix.</li>
+      <li><strong>Known errors match first.</strong> 28 common failures are checked on the server with no AI call, so the answer costs nothing.</li>
+      <li><strong>Gemini reads the rest.</strong> Screenshots and unfamiliar errors get a full diagnosis: cause, fix steps, commands and corrected code.</li>
+    </ol>
+  </div></section>
+
+  <section id="history"><div class="wrap">
+    <div class="htop">
+      <div><h2>History</h2><p id="hcount">Every diagnosis you run, newest first.</p></div>
+      <button type="button" class="btn small" id="hclear" hidden>Clear all</button>
+    </div>
+    <div id="hist"></div>
+  </div></section>
+
+  <section id="contact" class="contact"><div class="wrap">
+    <h2>Contact</h2>
+    <p>Found a wrong diagnosis or an error DeployMate should know? Tell us.</p>
+    <dl>
+      <dt>Report a problem</dt><dd><a href="https://github.com/slayprajwal/DeployMate/issues">github.com/slayprajwal/DeployMate/issues</a></dd>
+      <dt>Source code</dt><dd><a href="https://github.com/slayprajwal/DeployMate">github.com/slayprajwal/DeployMate</a></dd>
+    </dl>
+  </div></section>
+</main>
+
+<footer><div class="wrap"><span>DeployMate AI</span><span>Diagnoses are suggestions. Check commands before running them in production.</span></div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TYPES = [
+  {id:'build', name:'Build', desc:'The compile, bundle or CI build step fails before anything ships.', ex:['TypeScript and syntax errors','Out of memory during build','Missing build scripts']},
+  {id:'runtime', name:'Runtime', desc:'The app builds and starts, then crashes or throws while running.', ex:['Reading a property of undefined','Browser-only code running on the server','Process killed for memory']},
+  {id:'network', name:'Network', desc:'Services cannot reach each other, time out, or are blocked.', ex:['Connection refused or timed out','CORS blocks in the browser','DNS and TLS certificate errors']},
+  {id:'config', name:'Config', desc:'Environment variables, ports, permissions or config files are wrong.', ex:['Missing environment variables','Port already in use','Permission denied and invalid YAML']},
+  {id:'dependency', name:'Dependency', desc:'Packages fail to install, conflict, or are the wrong version.', ex:['Module not found','Peer dependency conflicts','Lockfile out of sync']},
+  {id:'container', name:'Docker / Kubernetes', desc:'Images fail to build or pull, or pods keep restarting.', ex:['CrashLoopBackOff','ImagePullBackOff','Exit code 137']}
+];
+$('serviceList').innerHTML = TYPES.map(t => `<li><h3>${t.name}</h3><div><p>${t.desc}</p><small>Common cases: ${t.ex.join(', ')}.</small></div></li>`).join('');
+
+let type = null, img = null, history = [];
+$('chips').innerHTML = TYPES.map(t => `<button type="button" class="btn small chip" data-t="${t.id}" aria-pressed="false">${t.name}</button>`).join('');
+const setType = id => { type = type === id ? null : id; document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.t === type)); };
+$('chips').addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) setType(c.dataset.t); });
+
+const dropMsg = 'Drag an image here, paste it, or choose a file. PNG, JPG or WebP, up to 5 MB.';
+const setImg = f => {
+  if (!f || !f.type.startsWith('image/')) return showMsg('That file is not an image. Use PNG, JPG or WebP.');
+  if (f.size > 5e6) return showMsg('That image is over 5 MB. Crop it to the error and try again.');
+  img = f; $('preview').src = URL.createObjectURL(f); $('preview').hidden = false; $('clearImg').hidden = false;
+  $('dropText').innerHTML = `<strong>${esc(f.name || 'Pasted image')}</strong> is ready.`;
+};
+$('file').addEventListener('change', e => setImg(e.target.files[0]));
+$('clearImg').addEventListener('click', () => { img = null; $('preview').hidden = true; $('clearImg').hidden = true; $('file').value = ''; $('dropText').textContent = dropMsg; });
+const drop = $('drop');
+['dragover','dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
+drop.addEventListener('drop', e => { e.preventDefault(); setImg(e.dataTransfer.files[0]); });
+document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); setImg(f); } });
+
+// Two sample errors per type; clicking the same type again shows the next one
+const EXAMPLES = {
+  build: ["src/App.tsx(12,7): error TS2322: Type 'string' is not assignable to type 'number'.\nFound 1 error.", "<--- Last few GCs --->\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\nnpm ERR! command failed: vite build"],
+  runtime: ["TypeError: Cannot read properties of undefined (reading 'city')\n    at getProfile (/app/src/profile.js:14:28)\n    at Layer.handle (/app/node_modules/express/lib/router/layer.js:95:5)", "ReferenceError: window is not defined\n    at Home (/app/.next/server/pages/index.js:1:220)"],
+  network: ["Access to fetch at 'https://api.myapp.com/users' from origin 'https://myapp.com' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.", "Error: connect ECONNREFUSED 127.0.0.1:5432\n    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1555:16)"],
+  config: ["Error: listen EADDRINUSE: address already in use :::3000\n    at Server.setupListenHandle [as _listen2] (node:net:1817:16)", "Error: API_KEY environment variable is not set\n    at Object.<anonymous> (/app/src/config.js:4:9)"],
+  dependency: ["npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree\nnpm ERR! Found: react@18.2.0\nnpm ERR! Could not resolve dependency:\nnpm ERR! peer react@\"^17.0.0\" from react-beautiful-dnd@13.1.1", "Error: Cannot find module 'express'\nRequire stack:\n- /app/server.js\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1145:15)"],
+  container: ["Warning  BackOff  kubelet  Back-off restarting failed container app in pod app-7d9f8c-xk2lp\nSTATUS: CrashLoopBackOff   RESTARTS: 6", "Failed to pull image \"ghcr.io/acme/app:latset\": manifest unknown\nWarning  Failed  kubelet  Error: ErrImagePull"]
+};
+const exIdx = {};
+$('examples').insertAdjacentHTML('beforeend', TYPES.map(t => `<button type="button" data-ex="${t.id}">${t.name}</button>`).join(''));
+$('examples').addEventListener('click', e => {
+  const b = e.target.closest('[data-ex]'); if (!b) return;
+  const id = b.dataset.ex, list = EXAMPLES[id];
+  exIdx[id] = ((exIdx[id] ?? -1) + 1) % list.length;
+  if (type !== id) setType(id);
+  $('err').value = list[exIdx[id]];
+  $('err').dispatchEvent(new Event('input', {bubbles:true}));
+  // fill only: the user runs the diagnosis themselves
+  $('result').innerHTML = ''; $('go').focus();
+});
+
+const showMsg = m => { $('result').innerHTML = `<div class="res"><p>${esc(m)}</p></div>`; };
+
+// ---- talking to the backend ----
+const api = async (path, opts) => {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Server error (${r.status}).`);
+  return data;
+};
+
+// The solution block: cause, numbered fix steps with commands, and one button to copy it all
+const step = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const solution = d => {
+  const all = `${d.title}\nCause: ${d.cause}\nSolution:\n` + d.fixes.map((f, i) => `${i + 1}. ${f.step}${f.command ? `\n   ${f.command}` : ''}`).join('\n') + (d.code ? `\n\nFixed code (${d.code.file}):\n${d.code.after}` + (d.code.explain?.length ? `\n\nWhat changed and why:\n` + d.code.explain.map(x => `- ${x}`).join('\n') : '') : '');
+  return `<p><strong>Likely cause:</strong> ${esc(d.cause)}</p>
+    <div class="soltop"><h4>Solution</h4><button type="button" class="btn small" data-copy="${esc(all)}" data-label="Copy solution">Copy solution</button></div>
+    <ol>${d.fixes.map(f => `<li>${step(f.step)}${f.command ? `<div class="cmd"><code>${esc(f.command)}</code><button type="button" data-copy="${esc(f.command)}">Copy</button></div>` : ''}</li>`).join('')}</ol>
+    ${d.code ? `<div class="soltop"><h4>Fixed code</h4><span class="file">${esc(d.code.file)}</span></div>
+    ${d.code.before ? `<div class="code bad"><span>Before</span><pre><code>${esc(d.code.before)}</code></pre></div>` : ''}
+    <div class="code good"><span>After</span><button type="button" data-copy="${esc(d.code.after)}">Copy</button><pre><code>${esc(d.code.after)}</code></pre></div>
+    ${d.code.explain?.length ? `<div class="explain"><h5>What changed and why</h5><ul>${d.code.explain.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}` : ''}`;
+};
+const render = (d, note) => {
+  const tname = TYPES.find(t => t.id === d.category)?.name || d.category || 'General';
+  $('result').innerHTML = `<div class="res">
+    <h3>${esc(d.title)}</h3>
+    <div class="meta"><span class="tag hi">${esc(tname)}</span><span class="tag">${esc(d.confidence)} confidence</span><span class="tag">${esc(d.source)}</span></div>
+    ${note ? `<p class="hint">${esc(note)}</p>` : ''}
+    ${d.extracted ? `<p><strong>Error read:</strong> <code>${esc(d.extracted)}</code></p>` : ''}
+    ${solution(d)}
+  </div>`;
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy'; }
+  setTimeout(() => b.textContent = b.dataset.label || 'Copy', 1500);
+});
+
+// ---- History: stored by the backend (SQLite) ----
+const drawHist = () => {
+  const n = history.length;
+  $('hcount').textContent = n ? `${n} diagnos${n === 1 ? 'is' : 'es'}, newest first. Saved on the DeployMate server.` : 'Every diagnosis you run, newest first. Saved on the DeployMate server.';
+  $('hclear').hidden = !n;
+  $('hist').innerHTML = n ? history.map((h, i) => `<div class="hrow">
+    <button type="button" data-i="${i}" aria-label="Open diagnosis: ${esc(h.title)}">
+      <h3>${esc(h.title)}</h3>
+      <div class="meta"><span class="tag hi">${esc(TYPES.find(t => t.id === h.category)?.name || h.category || 'General')}</span><span class="tag">${esc(h.confidence)} confidence</span><span>${esc(h.source)}</span><span>${new Date(h.at).toLocaleString()}</span>${h.img ? '<span>with screenshot</span>' : ''}</div>
+      ${h.input ? `<code>${esc(h.input.split('\n')[0])}</code>` : ''}
+    </button>
+    <button type="button" class="del" data-del="${i}" aria-label="Delete ${esc(h.title)}">Delete</button>
+    <details class="sol"><summary>Show solution</summary><div class="res">${solution(h)}</div></details>
+  </div>`).join('') : '<p class="empty">No diagnoses yet. Scan an error and it will show up here.</p>';
+};
+const loadHist = async () => {
+  try { history = (await api('/api/history')).items; drawHist(); }
+  catch { $('hist').innerHTML = '<p class="empty">Could not load History. Is the backend running?</p>'; }
+};
+$('hist').addEventListener('click', async e => {
+  const d = e.target.closest('[data-del]');
+  if (d) { const h = history[+d.dataset.del]; try { await api(`/api/history/${h.id}`, {method:'DELETE'}); } catch (err) { return showMsg(err.message); } return loadHist(); }
+  const b = e.target.closest('[data-i]');
+  if (b) { const h = history[b.dataset.i]; render(h); if (h.input) $('err').value = h.input; $('diagnose').scrollIntoView(); }
+});
+// two-step clear instead of confirm()
+$('hclear').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  if (b.dataset.armed) { delete b.dataset.armed; b.textContent = 'Clear all'; try { await api('/api/history', {method:'DELETE'}); } catch (err) { return showMsg(err.message); } loadHist(); }
+  else { b.dataset.armed = 1; b.textContent = 'Tap again to clear'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear all'; }, 3000); }
+});
+loadHist();
+// every visit starts clean: no leftover error text, screenshot or result (History is kept)
+const fresh = () => { $('err').value = ''; $('result').innerHTML = ''; if (img) $('clearImg').click(); };
+fresh();
+addEventListener('pageshow', e => { if (e.persisted) fresh(); });
+
+// ---- diagnose: the backend matches known errors and asks Gemini for the rest ----
+$('diagnoseForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = $('err').value.trim();
+  if (!text && !img && !type) return showMsg('Choose a system, paste the error, or upload a screenshot first.');
+  const go = $('go'), form = new FormData();
+  form.append('type', type || ''); form.append('text', text);
+  if (img) form.append('image', img, img.name || 'screenshot.png');
+  go.disabled = true; go.textContent = 'Diagnosing…';
+  try { const r = await api('/api/diagnose', {method:'POST', body:form}); render(r.result, r.note); loadHist(); }
+  catch (err) { showMsg(err.message === 'Failed to fetch' ? 'Cannot reach the DeployMate server. Start it with: python backend/app.py' : err.message); }
+  finally { go.disabled = false; go.textContent = 'Diagnose error'; }
+});
+
+(async () => {
+  try {
+    const h = await api('/api/health');
+    $('mode').textContent = h.ai ? `AI diagnosis is on (${h.model}): screenshots and unfamiliar errors are read by Gemini. ${h.known_errors} common errors are matched without AI.`
+      : `AI is off: add GEMINI_API_KEY to backend/.env to read screenshots and unfamiliar errors. ${h.known_errors} common errors still work without it.`;
+  } catch { $('mode').textContent = 'Cannot reach the DeployMate server. Start it with: python backend/app.py'; }
+})();
+}
+</script>
+</body>
+</html>

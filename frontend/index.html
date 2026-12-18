@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeployMate AI</title>
+<meta name="claude:search" content="DeployMate AI is an error diagnosis website for developers. Pick the kind of error (build, runtime, network, config, dependency or Docker and Kubernetes), paste the error or upload a screenshot, and get the likely cause with fix steps and commands to copy. It is set in a moonlit night scene of a rocket on its launch pad that a scanner beam sweeps; as you scroll the rocket comes apart into its parts, each error type lights up one part, and it reassembles and lifts off at the end. A live deploy log in the hero shows a deploy failing, being diagnosed and passing. A small octopus mascot in a hard hat follows the cursor with its eyes and grabs clicks with a tentacle. Similar to a debugging assistant or deploy troubleshooter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--sky:#071620;--ink:#eaf6fb;--mute:#9dbccb;--lime:#c6ff3d;--red:#ff3b5c;--panel:#08202cf0;--edge:#1f4456;--hi:#5f8ea3}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--sky);color:var(--ink);font:17px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.brand{font-family:Unbounded,"Arial Black",sans-serif;margin:0;line-height:1.02;letter-spacing:-.01em}
+h1{font-size:clamp(44px,7.2vw,112px);font-weight:800}
+.hero .wrap>*{max-width:min(100%,860px)}
+h2{font-size:clamp(30px,4.6vw,58px);font-weight:800}
+h3{font-size:18px;font-weight:600}
+a{color:inherit}button,textarea{font:inherit}button{cursor:pointer}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px;scroll-behavior:smooth}
+:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+
+/* the scene: fixed behind everything, three depth layers */
+#scene{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+main,header,footer{position:relative;z-index:1}
+.star{animation:tw 3s ease-in-out infinite alternate}
+@keyframes tw{to{opacity:.15}}
+#beam{animation:scan 3.6s ease-in-out infinite alternate;transform-box:fill-box}
+@keyframes scan{from{transform:translateY(-230px)}to{transform:translateY(250px)}}
+.puff{animation:drift 7s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+@keyframes drift{to{transform:translate(40px,-14px) scale(1.25)}}
+#lamp{animation:blink 1s steps(2) infinite}
+#lamp.ok{fill:var(--lime);animation:none}
+@keyframes blink{50%{opacity:.25}}
+#flame{transform-box:fill-box;transform-origin:top center;animation:flick .12s infinite alternate}
+@keyframes flick{to{transform:scaleY(1.12) scaleX(.92)}}
+.part{transition:stroke .3s,stroke-width .3s,filter .3s;stroke:transparent;stroke-width:0}
+.part.on{stroke:var(--lime);stroke-width:5;filter:url(#glow)}
+#plabel{font:600 18px "JetBrains Mono",monospace;fill:var(--lime);transition:opacity .3s}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+
+header{position:fixed;z-index:10;top:0;left:0;right:0;display:flex;align-items:center;gap:20px;padding:14px clamp(16px,4vw,48px);background:linear-gradient(#071620ee,#07162000)}
+.brand{font-size:18px;font-weight:800;display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand i{font-style:normal;color:var(--lime)}
+header nav{margin-left:auto;display:flex;gap:22px}
+header nav a{text-decoration:none;color:var(--mute);font-weight:500;padding:10px 0}
+header nav a:hover{color:var(--ink)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+section{padding:14vh 0}
+.hero{min-height:100svh;display:flex;align-items:center;padding:110px 0 60px}
+.status{display:inline-flex;align-items:center;gap:10px;font:600 14px "JetBrains Mono",monospace;color:var(--red);background:#ff3b5c1c;border:1px solid #ff3b5c55;padding:6px 12px;border-radius:999px;margin-bottom:24px}
+.status.ok{color:var(--lime);background:#c6ff3d14;border-color:#c6ff3d55}
+.status b{width:9px;height:9px;border-radius:50%;background:currentColor}
+.lede{font-size:clamp(18px,1.6vw,21px);color:#cfe4ee;max-width:32em;margin:26px 0 32px;text-shadow:0 2px 12px #071620}
+.btn{min-height:48px;padding:12px 22px;border-radius:12px;border:0;font-weight:600;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn.pri{background:var(--lime);color:#071620}
+.btn.sec{background:#123446;color:var(--ink);border:1px solid var(--edge)}
+.btn:disabled{opacity:.6;cursor:wait}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+ .hero .term{margin-top:34px;max-width:580px;background:#041119e8;border:1px solid var(--edge);border-top-color:var(--hi);border-left-color:var(--hi);border-radius:14px;box-shadow:18px 24px 60px -20px #000c;overflow:hidden}
+.tbar{display:flex;gap:7px;align-items:center;padding:9px 12px;background:#0c2a39;font:12px "JetBrains Mono",monospace;color:var(--mute)}
+.tbar i{width:10px;height:10px;border-radius:50%;background:#1f4456}
+.tbar span{margin-left:8px}
+#tlog{margin:0;padding:12px 14px;height:236px;overflow:hidden;font:13px/1.6 "JetBrains Mono",monospace;color:#cfe4ee;white-space:pre-wrap}
+#tlog b{font-weight:600}.t-ok{color:var(--lime)}.t-bad{color:var(--red)}.t-dm{color:#1ee0c4}.t-mute{color:var(--mute)}
+#tlog .cur{display:inline-block;width:7px;height:14px;background:var(--lime);vertical-align:-2px;animation:blink 1s steps(2) infinite}
+.next{display:inline-flex;gap:10px;align-items:center;margin-top:40px;color:var(--mute);font:500 14px "JetBrains Mono",monospace;text-decoration:none}
+.next:hover{color:var(--lime)}
+.next::after{content:"";width:9px;height:9px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);animation:bob 1.4s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(5px) rotate(45deg)}}
+
+/* panels: lit from the top-left, like the scene */
+.panel{background:var(--panel);border:1px solid var(--edge);border-top-color:var(--hi);border-left-color:var(--hi);border-radius:20px;padding:clamp(18px,3vw,32px);box-shadow:18px 24px 60px -20px #000c;backdrop-filter:blur(8px)}
+.console{max-width:760px}
+.console h2{margin-bottom:10px}
+.console .sub{color:var(--mute);margin:0 0 24px}
+label.h{display:block;font-weight:600;margin:0 0 10px}
+label.h span{color:var(--lime);font-family:"JetBrains Mono",monospace;margin-right:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.chip{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--edge);background:#0c2a39;color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--lime);border-color:var(--lime);color:#071620;font-weight:600}
+textarea{width:100%;min-height:140px;resize:vertical;border-radius:12px;border:1px solid var(--edge);background:#041119;color:var(--ink);padding:14px;font:14px/1.5 "JetBrains Mono",monospace}
+.drop{margin:14px 0 20px;border:2px dashed var(--edge);border-radius:12px;padding:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.drop.over{border-color:var(--lime);background:#c6ff3d10}
+.drop p{margin:0;flex:1 1 220px;color:var(--mute);font-size:15px}
+.drop img{max-height:90px;max-width:160px;border-radius:8px;border:1px solid var(--edge)}
+.examples{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;font-size:14px;color:var(--mute)}
+.examples button{min-height:36px;padding:4px 12px;border-radius:8px;border:1px dashed var(--edge);background:transparent;color:var(--ink);font-size:14px}
+.examples button:hover{border-color:var(--lime);color:var(--lime)}
+.hint{font-size:13px;color:var(--mute);margin:12px 0 0}
+#result{margin-top:22px}
+.res{background:#041119;border-radius:14px;padding:20px;border-left:4px solid var(--lime)}
+.res .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;margin:10px 0 14px}
+.tag{padding:3px 10px;border-radius:999px;background:#123446;color:#bfe3ee}
+.tag.hi{background:#c6ff3d22;color:var(--lime)}
+.res p{margin:0 0 12px;color:#cfe4ee}
+.res ol{margin:0;padding-left:22px;display:grid;gap:10px}
+.cmd{display:flex;gap:8px;align-items:flex-start;margin-top:6px;background:#0c2a39;border-radius:8px;padding:8px 10px}
+.cmd code{flex:1;font-size:13px;white-space:pre-wrap}
+.cmd button{flex:none;min-height:32px;padding:4px 10px;border-radius:6px;border:0;background:#1f4456;color:var(--ink);font-size:13px}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid #07162055;border-top-color:#071620;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(1turn)}}
+.history{max-width:860px}
+.history .top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.history .top p{margin:8px 0 0;color:var(--mute)}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--edge)}
+.hrow > button:first-child{all:unset;cursor:pointer;display:block;border-radius:8px;padding:4px}
+.hrow > button:first-child:focus-visible{outline:3px solid var(--lime)}
+.hrow h3{font-size:16px}
+.hrow .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;margin-top:8px;color:var(--mute);align-items:center}
+.hrow code{display:block;margin-top:8px;color:#9dbccb;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.del{min-height:44px;min-width:44px;border-radius:10px;border:1px solid var(--edge);background:transparent;color:var(--mute)}
+.del:hover{color:var(--red);border-color:var(--red)}
+.soltop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
+.soltop h4{margin:0;font:600 16px Unbounded,sans-serif;color:var(--lime)}
+.soltop .btn{min-height:40px;padding:8px 14px;font-size:14px}
+.file{font:13px "JetBrains Mono",monospace;color:var(--mute)}
+.code{position:relative;border-radius:10px;margin-top:10px;background:#0c2a39;border-left:3px solid var(--lime)}
+.code.bad{border-left-color:var(--red);opacity:.85}
+.code span{position:absolute;top:8px;left:12px;font:600 12px "JetBrains Mono",monospace;color:var(--mute)}
+.code button{position:absolute;top:6px;right:8px;min-height:32px;padding:4px 10px;border-radius:6px;border:0;background:#1f4456;color:var(--ink);font-size:13px}
+.code pre{margin:0;padding:34px 14px 14px;font-size:13px;line-height:1.5}
+.code code{white-space:pre;overflow-wrap:normal}
+.explain{margin-top:14px;background:#0c2a3966;border-radius:10px;padding:14px 16px}
+.explain h5{margin:0 0 8px;font:600 15px "IBM Plex Sans",sans-serif;color:var(--ink)}
+.explain ul{margin:0;padding-left:20px;display:grid;gap:8px;color:#cfe4ee;font-size:15px}
+ol+.soltop{margin-top:22px}
+.sol{grid-column:1/-1}
+.sol summary{cursor:pointer;color:var(--lime);font-weight:600;min-height:44px;display:flex;align-items:center;padding-left:4px}
+.sol .res{margin-top:6px}
+.empty{color:var(--mute);padding:20px 0;border-top:1px solid var(--edge);margin:0}
+
+/* rocket systems list */
+.systems{max-width:640px}
+.systems > p{color:var(--mute);margin:14px 0 30px}
+.sys{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:16px;padding:22px 0;border-top:1px solid var(--edge);opacity:.45;transition:opacity .4s}
+.sys.on{opacity:1}
+.sys .n{font:800 30px Unbounded,sans-serif;color:var(--lime)}
+.sys p{margin:6px 0 0;color:#cfe4ee}
+.sys small{display:block;color:var(--mute);font-size:14px;margin-top:6px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:18px;margin-top:30px}
+.steps div{padding:22px}
+.steps b{display:block;font:800 44px Unbounded,sans-serif;color:var(--lime);margin-bottom:8px}
+.steps p{color:var(--mute);margin:8px 0 0}
+.launch{min-height:160svh;padding-top:20vh}
+.launch .wrap{position:sticky;top:22vh}
+.launch h2{font-size:clamp(40px,6.4vw,92px)}
+footer{padding:28px 0;color:var(--mute);font-size:14px;background:#04111a}
+footer .wrap{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
+@media(max-width:760px){#tlog{font-size:12px}#rocket,#tower{opacity:.55}header nav{display:none}.lede{text-shadow:0 1px 3px #071620,0 0 18px #071620}}
+
+/* cloth: a woven texture over the scene that drifts with the cursor, plus a lens that magnifies the weave under it */
+#cloth,#lens{position:fixed;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cg fill='%23dfeaf5'%3E%3Crect x='0' y='0.6' width='6' height='4.8' rx='2.4' opacity='.55'/%3E%3Crect x='0.5' y='1.4' width='5' height='.6' opacity='.5'/%3E%3Crect x='0.5' y='3.4' width='5' height='.5' opacity='.35'/%3E%3Crect x='6.6' y='0' width='4.8' height='6' rx='2.4' opacity='.3'/%3E%3Crect x='7.4' y='.5' width='.6' height='5' opacity='.45'/%3E%3Crect x='9.4' y='.5' width='.5' height='5' opacity='.3'/%3E%3Crect x='0.6' y='6' width='4.8' height='6' rx='2.4' opacity='.3'/%3E%3Crect x='1.4' y='6.5' width='.6' height='5' opacity='.45'/%3E%3Crect x='3.4' y='6.5' width='.5' height='5' opacity='.3'/%3E%3Crect x='6' y='6.6' width='6' height='4.8' rx='2.4' opacity='.55'/%3E%3Crect x='6.5' y='7.4' width='5' height='.6' opacity='.5'/%3E%3Crect x='6.5' y='9.4' width='5' height='.5' opacity='.35'/%3E%3C/g%3E%3C/svg%3E");mix-blend-mode:screen}
+#cloth{inset:-40px;z-index:0;background-size:9px 9px;opacity:.09}
+#lens{z-index:9;width:240px;height:240px;left:0;top:0;border-radius:50%;background-size:36px 36px;opacity:0;transition:opacity .3s;
+  -webkit-mask:radial-gradient(circle,#000 45%,transparent 70%);mask:radial-gradient(circle,#000 45%,transparent 70%)}
+#lens.on{opacity:.4}
+@media (hover:none),(prefers-reduced-motion:reduce){#lens{display:none}}
+
+/* decrypted headline (port of React Bits DecryptedText: inViewHover, scramble, sequential from start) */
+.dw{white-space:nowrap}
+.dc{position:relative;display:inline-block}
+.dc .gh{visibility:hidden}
+.dc .gl{position:absolute;top:0;left:50%;transform:translateX(-50%)}
+.dc.enc{color:var(--lime)}
+.dc{transition:color .7s cubic-bezier(.22,1,.36,1)}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+</style>
+</head>
+<body>
+
+<div id="cloth" aria-hidden="true"></div><div id="lens" aria-hidden="true"></div>
+<svg id="scene" viewBox="0 0 1600 1000" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#040d14"/><stop offset=".65" stop-color="#0b2534"/><stop offset="1" stop-color="#16404f"/></linearGradient>
+    <radialGradient id="moonglow"><stop offset="0" stop-color="#e9f3ff" stop-opacity=".45"/><stop offset="1" stop-color="#e9f3ff" stop-opacity="0"/></radialGradient>
+    <!-- moonlight from the upper left: lit left faces, shaded right faces -->
+    <linearGradient id="hull" x1="0" x2="1"><stop offset="0" stop-color="#f3f8fc"/><stop offset=".45" stop-color="#b9cbd6"/><stop offset="1" stop-color="#3e5664"/></linearGradient>
+    <linearGradient id="boost" x1="0" x2="1"><stop offset="0" stop-color="#d4e2ea"/><stop offset="1" stop-color="#2d4552"/></linearGradient>
+    <linearGradient id="metal" x1="0" x2="1"><stop offset="0" stop-color="#7d97a5"/><stop offset="1" stop-color="#1c3240"/></linearGradient>
+    <linearGradient id="beamg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6ff3d" stop-opacity="0"/><stop offset=".5" stop-color="#c6ff3d" stop-opacity=".55"/><stop offset="1" stop-color="#c6ff3d" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#d8ff7a"/><stop offset="1" stop-color="#c6ff3d" stop-opacity="0"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="10"/></filter>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <g id="far">
+    <g id="stars"></g>
+    <circle cx="640" cy="120" r="180" fill="url(#moonglow)"/>
+    <circle cx="640" cy="120" r="46" fill="#eef5ff"/>
+    <circle cx="656" cy="110" r="9" fill="#d4e0ec"/><circle cx="628" cy="138" r="6" fill="#d4e0ec"/>
+    <path d="M0 700 L140 600 L260 650 L420 540 L560 640 L700 580 L860 660 L1000 560 L1160 640 L1300 570 L1460 650 L1600 600 V1000 H0Z" fill="#12333f"/>
+    <path d="M420 540 L470 585 L440 580 L400 556Z M1000 560 L1050 600 L1020 598 L985 574Z M1300 570 L1345 605 L1318 604 L1285 584Z" fill="#2a5363"/>
+  </g>
+  <g id="mid">
+    <path d="M0 790 Q200 730 420 760 T860 745 T1300 770 T1600 740 V1000 H0Z" fill="#0c2733"/>
+    <!-- distant hangar and water tower -->
+    <rect x="300" y="700" width="170" height="70" fill="#123341"/><path d="M300 700 Q385 650 470 700Z" fill="#163a49"/><rect x="300" y="700" width="40" height="70" fill="#1c4454"/>
+    <rect x="610" y="650" width="6" height="110" fill="#123341"/><rect x="660" y="650" width="6" height="110" fill="#123341"/><rect x="598" y="610" width="80" height="44" rx="6" fill="#163a49"/><rect x="598" y="610" width="24" height="44" rx="6" fill="#215060"/>
+    <circle cx="640" cy="604" r="3" fill="#ff3b5c"/>
+  </g>
+  <g id="near">
+    <!-- the ground it stands on -->
+    <path d="M0 880 Q400 840 800 860 T1600 850 V1000 H0Z" fill="#06171f"/>
+    <!-- long shadows cast to the right, away from the moon -->
+    <path d="M1130 842 L1600 900 L1600 935 L1150 862Z" fill="#000" opacity=".45"/>
+    <path d="M960 842 L1400 885 L1400 900 L975 858Z" fill="#000" opacity=".35"/>
+    <!-- launch tower -->
+    <g id="tower">
+      <rect x="940" y="300" width="14" height="545" fill="url(#metal)"/><rect x="1010" y="300" width="14" height="545" fill="#1c3240"/>
+      <path id="lattice" fill="none" stroke="#3b5a69" stroke-width="4"/>
+      <rect x="930" y="282" width="104" height="22" fill="#2a4655"/><rect x="930" y="282" width="104" height="6" fill="#6f8b99"/>
+      <rect x="1024" y="470" width="88" height="10" fill="#3b5a69"/><rect x="1024" y="640" width="78" height="10" fill="#3b5a69"/>
+      <circle cx="982" cy="276" r="5" fill="#ff3b5c" id="towerlamp"/>
+    </g>
+    <!-- pad -->
+    <rect x="1040" y="830" width="300" height="24" fill="#2b4351"/><rect x="1040" y="830" width="300" height="6" fill="#8aa3b0"/>
+    <path d="M1080 854 L1110 880 L1270 880 L1300 854Z" fill="#14262f"/>
+    <g id="smoke" opacity=".7">
+      <circle class="puff" cx="1060" cy="845" r="40" fill="#9fb4bf" filter="url(#soft)"/>
+      <circle class="puff" cx="1320" cy="840" r="46" fill="#7e96a2" filter="url(#soft)" style="animation-delay:-3s"/>
+      <circle class="puff" cx="1390" cy="852" r="34" fill="#6b8491" filter="url(#soft)" style="animation-delay:-5s"/>
+    </g>
+    <!-- the rocket: each part is one error family -->
+    <g id="rocket">
+      <g transform="translate(1190 0)">
+        <path id="ghost" d="M0 222 V270 Q-56 330 -56 422 V690 L-118 800 L-98 800 V812 H98 V800 L118 800 L56 690 V422 Q56 330 0 270" fill="none" stroke="#c6ff3d" stroke-width="1.5" stroke-dasharray="6 6" opacity="0"/>
+        <path id="flame" d="M-30 800 Q0 980 30 800Z" fill="url(#fl)" opacity="0"/>
+        <polygon class="part" id="p-runtime" points="-34,770 34,770 48,812 -48,812" fill="url(#metal)"/>
+        <rect class="part" id="p-dependency" x="-98" y="560" width="36" height="240" rx="18" fill="url(#boost)"/>
+        <rect class="part" id="p-dependency2" x="62" y="560" width="36" height="240" rx="18" fill="url(#boost)"/>
+        <path class="part" id="p-config" d="M-56 690 L-118 800 L-56 780Z" fill="#c33a55"/>
+        <path class="part" id="p-config2" d="M56 690 L118 800 L56 780Z" fill="#c33a55"/>
+        <rect class="part" id="p-build" x="-56" y="420" width="112" height="352" rx="10" fill="url(#hull)"/>
+        <rect x="-56" y="600" width="112" height="14" fill="#c33a55"/>
+        <path class="part" id="p-container" d="M-56 422 Q-56 330 0 270 Q56 330 56 422Z" fill="url(#hull)"/>
+        <g class="part" id="p-network"><line x1="0" y1="272" x2="0" y2="226" stroke="#b9cbd6" stroke-width="4"/><circle cx="0" cy="222" r="7" fill="#dfe9ef"/></g>
+        <circle cx="0" cy="480" r="20" fill="#0b2534" stroke="#9fb4bf" stroke-width="5"/><circle cx="-6" cy="474" r="6" fill="#5f8ea3"/>
+        <circle id="lamp" cx="0" cy="530" r="8" fill="#ff3b5c"/>
+        <text x="-40" y="660" font-family="Unbounded" font-weight="800" font-size="20" fill="#3e5664" transform="rotate(-90 -40 660)">DEPLOYMATE</text>
+        <rect id="beam" x="-140" y="470" width="280" height="40" fill="url(#beamg)"/>
+      </g>
+      <g id="callout" opacity="0"><line id="cline" x1="1290" x2="1324" stroke="#c6ff3d" stroke-width="2"/><text id="plabel" x="1332"></text></g>
+    </g>
+    <!-- close foreground: fence and grass on the near ridge -->
+    <path d="M0 955 Q300 915 640 940 T1600 930 V1000 H0Z" fill="#020a0f"/>
+    <g fill="#020a0f" id="fence"></g>
+  </g>
+</svg>
+
+<header>
+  <a class="brand" href="#top"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 Q20 8 19 18 H7 Q6 8 13 2Z" fill="#c6ff3d"/><path d="M10 19 L13 25 L16 19Z" fill="#c6ff3d" opacity=".6"/></svg>DeployMate <i>AI</i></a>
+  <nav><a href="#scan">Scan an error</a><a href="#history">History</a><a href="#systems">Error types</a><a href="#launch">Ship it</a></nav>
+</header>
+
+<main id="top">
+  <section class="hero"><div class="wrap">
+    <div class="status" id="status"><b></b><span id="statusText">Pad 1 · deploy failed · fault unknown</span></div>
+    <h1 id="title" data-decrypt>Find out why your deploy failed.</h1>
+    <p class="lede">Pick the kind of error, paste the log or drop in a screenshot. DeployMate AI scans it, names the fault and hands you the fix, step by step.</p>
+    <div class="row"><a class="btn pri" href="#scan">Scan my error</a><a class="btn sec" href="#systems">See what it checks</a></div>
+    <div class="term" aria-label="Example: DeployMate diagnosing a failed deploy">
+      <div class="tbar"><i></i><i></i><i></i><span id="tname">deploy · main</span></div>
+      <pre id="tlog"></pre>
+    </div>
+    <a class="next" href="#scan">Bring the error to the console</a>
+  </div></section>
+
+  <section id="scan"><div class="wrap">
+    <form class="panel console" id="diagnose" novalidate>
+      <h2>Scan the fault.</h2>
+      <p class="sub">The beam on the pad scans whatever you give it. Common errors match instantly; screenshots and unusual ones go to AI.</p>
+      <label class="h" id="typeLabel"><span>01</span>Which system failed?</label>
+      <div class="chips" id="chips" role="group" aria-labelledby="typeLabel"></div>
+      <label class="h" for="err"><span>02</span>Paste the error or log</label>
+      <textarea id="err" autocomplete="off" placeholder="Error: Cannot find module 'express'&#10;    at Function.Module._resolveFilename ..."></textarea>
+      <div class="drop" id="drop">
+        <img id="preview" alt="Uploaded error screenshot" hidden>
+        <p id="dropText"><strong>Or upload a screenshot.</strong> Drag it here, paste it, or choose a file (PNG, JPG, WebP, up to 5 MB).</p>
+        <div class="row">
+          <label class="btn sec" for="file">Choose image</label>
+          <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          <button type="button" class="btn sec" id="clearImg" hidden>Remove</button>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn pri" id="go" type="submit">Diagnose error</button>
+      </div>
+      <div class="examples" id="examples" role="group" aria-label="Try an example"><span>Try an example:</span></div>
+      <p class="hint" id="mode">Connecting to the DeployMate server…</p>
+      <div id="result" aria-live="polite"></div>
+    </form>
+    <a class="next" href="#history">Every scan you have run</a>
+  </div></section>
+
+  <section id="history"><div class="wrap">
+    <div class="panel history">
+      <div class="top">
+        <div><h2>History.</h2><p id="hcount">Every diagnosis you run, newest first. Kept in this browser only.</p></div>
+        <button type="button" class="btn sec" id="hclear" hidden>Clear all</button>
+      </div>
+      <div id="hist"></div>
+    </div>
+    <a class="next" href="#systems">Where your error lives on the rocket</a>
+  </div></section>
+
+  <section id="systems"><div class="wrap systems">
+    <h2>Six systems. Every failure lives in one.</h2>
+    <p>Each error family is a part of the rocket. Scroll, and watch the scanner light up where that kind of fault happens.</p>
+    <div id="sysList"></div>
+    <a class="next" href="#how">How the scan works</a>
+  </div></section>
+
+  <section id="how"><div class="wrap">
+    <h2>From red light to green.</h2>
+    <div class="steps">
+      <div class="panel"><b>1</b><h3>Name the system</h3><p>The type you pick tells the scan where to look first, so a vague message still lands on the right fix.</p></div>
+      <div class="panel"><b>2</b><h3>Match known faults</h3><p>A library of 28 common deploy errors is checked instantly on the DeployMate server, with no AI call.</p></div>
+      <div class="panel"><b>3</b><h3>AI reads the rest</h3><p>Screenshots and unfamiliar errors are read by Gemini, which explains the cause and gives commands you can copy.</p></div>
+    </div>
+    <a class="next" href="#launch">Fix it and launch</a>
+  </div></section>
+
+  <section class="launch" id="launch"><div class="wrap">
+    <h2>Fixed? Ship it.</h2>
+    <p class="lede">Keep scrolling. The light turns green and the deploy goes up.</p>
+    <a class="btn pri" href="#scan">Scan another error</a>
+  </div></section>
+</main>
+
+<footer><div class="wrap"><span>DeployMate AI, preview</span><span>Diagnoses are suggestions. Check commands before running them in production.</span></div></footer>
+
+<script>
+// ---- decrypted headline: scrambles in on load, letters near the cursor re-scramble (hover radius 100px) ----
+{
+  const el = document.querySelector('[data-decrypt]'), text = el.textContent;
+  const POOL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!@#$%^&*()_+';
+  const SPEED = 60, ITER = 10, RADIUS = 100;
+  const rand = () => POOL[Math.random() * POOL.length | 0];
+  const cells = [];
+  el.innerHTML = `<span class="sr">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span><span aria-hidden="true">` +
+    text.split(/(\s+)/).map(w => /^\s+$/.test(w) ? w : `<span class="dw">${[...w].map(c => `<span class="dc"><span class="gh"></span><span class="gl"></span></span>`).join('')}</span>`).join('') + '</span>';
+  const letters = [...text].filter(c => !/\s/.test(c));
+  el.querySelectorAll('.dc').forEach((n, i) => { n.querySelector('.gh').textContent = letters[i]; cells.push({n, ch: letters[i], shown: false, heat: 0}); });
+  const paint = c => {
+    const scr = !c.shown || (c.heat > 0 && Math.random() < c.heat * 2);
+    c.n.classList.toggle('enc', scr);
+    const gl = c.n.querySelector('.gl'); gl.textContent = scr ? rand() : '';
+    // squeeze a wider scrambled glyph into the real letter's slot so nothing overlaps
+    const k = scr ? Math.min(1, c.n.offsetWidth / (gl.offsetWidth || 1)) : 1;
+    gl.style.transform = `translateX(-50%) scaleX(${k})`;
+    c.n.querySelector('.gh').style.visibility = scr ? 'hidden' : 'visible';
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { cells.forEach(c => { c.shown = true; paint(c); }); }
+  else {
+    let next = 0, pointer = null, timer = 0;
+    const tick = () => {
+      if (next < cells.length) cells[next++].shown = true;  // sequential reveal from the start
+      let warm = false;
+      const centers = pointer && cells.map(c => { const r = c.n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      cells.forEach((c, i) => {
+        let target = 0;
+        if (pointer) { const d = Math.hypot(centers[i][0] - pointer[0], centers[i][1] - pointer[1]) / RADIUS; if (d < 1) target = 1 - d * d * (3 - 2 * d); }
+        c.heat = Math.max(c.heat - 1 / ITER, target); if (c.heat < .001) c.heat = 0; if (c.heat) warm = true;
+        paint(c);
+      });
+      if (next >= cells.length && !warm) { clearInterval(timer); timer = 0; }
+    };
+    const run = () => { timer ||= setInterval(tick, SPEED); };
+    cells.forEach(paint);
+    new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { run(); o.disconnect(); } }, {threshold: .1}).observe(el);
+    el.addEventListener('pointermove', e => { pointer = [e.clientX, e.clientY]; run(); });
+    el.addEventListener('pointerleave', () => { pointer = null; });
+  }
+}
+
+// ---- cloth: the weave drifts against the cursor, and the lens magnifies the same threads under it ----
+{
+  const cloth = document.getElementById('cloth'), lens = document.getElementById('lens');
+  const Z = 36 / 9, R = 120;  // lens zoom (36px tile vs 9px) and radius
+  let mx = innerWidth / 2, my = innerHeight / 2, raf = 0;
+  const draw = () => {
+    raf = 0;
+    const dx = (mx / innerWidth - .5) * -30, dy = (my / innerHeight - .5) * -30;
+    cloth.style.transform = `translate(${dx}px,${dy}px)`;
+    // point under the cursor in the cloth's own coordinates (cloth starts at -40px), scaled up for the lens
+    const cx = mx + 40 - dx, cy = my + 40 - dy;
+    lens.style.transform = `translate(${mx - R}px,${my - R}px)`;
+    lens.style.backgroundPosition = `${R - cx * Z}px ${R - cy * Z}px`;
+  };
+  addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; lens.classList.add('on'); raf ||= requestAnimationFrame(draw); }, {passive:true});
+  document.addEventListener('pointerleave', () => lens.classList.remove('on'));
+  draw();
+}
+
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NS = 'http://www.w3.org/2000/svg';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const TYPES = [
+  {id:'build', name:'Build', icon:'<path d="M14 7l3-3 3 3-3 3M3 21l11-11"/><path d="M5 9l4 4"/>', desc:'Compile, bundle or CI build step fails before anything ships.', ex:['Syntax and type errors','Out of memory during build','Missing build scripts'],
+   generic:['Run the same build locally with a clean install: <code>rm -rf node_modules && npm ci && npm run build</code>','Compare the Node, Python or Java version in CI with your local one and pin it','Scroll up to the first error in the log, later ones are usually knock-on effects','Check that every file the build imports is committed (case-sensitive paths matter on Linux)']},
+  {id:'runtime', name:'Runtime', icon:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', desc:'The app builds and starts, then crashes or throws while running.', ex:['Undefined values and null access','Crashes after start','Out of memory kills'],
+   generic:['Open the runtime logs of the crashing instance and find the first stack trace','Reproduce with the production environment variables locally','Add guards or logging around the line the stack trace points to','Check memory and CPU limits on the instance']},
+  {id:'network', name:'Network', icon:'<path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/><circle cx="12" cy="12" r="10"/>', desc:'Services cannot reach each other, time out or are refused.', ex:['Connection refused or timed out','CORS blocks','DNS and TLS certificate errors'],
+   generic:['Check the target host and port are correct for this environment','Test reachability from inside the server: <code>curl -v https://your-host/health</code>','Review firewall, security group and allowed-origin settings','Check the service you call is running and healthy']},
+  {id:'config', name:'Config', icon:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2V21a2 2 0 11-4 0v-.1A1.7 1.7 0 006.6 19l-.1.1a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 002.6 13H2.5a2 2 0 110-4h.1A1.7 1.7 0 004 6.6l-.1-.1a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 0011 2.6V2.5a2 2 0 114 0v.1a1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1A1.7 1.7 0 0021.4 11h.1a2 2 0 110 4z"/>', desc:'Environment variables, ports, permissions or config files are wrong.', ex:['Missing environment variables','Port already in use','Permission denied, bad YAML'],
+   generic:['List the environment variables your app reads and confirm each is set on the host','Make the app listen on <code>process.env.PORT</code> (or the platform\'s port) and 0.0.0.0','Validate config files: <code>npx yaml-lint file.yml</code> or your platform\'s validator','Check file and folder permissions for the user the app runs as']},
+  {id:'dependency', name:'Dependency', icon:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a3 3 0 013 3V14"/>', desc:'Packages fail to install, conflict or are the wrong version.', ex:['Module not found','Peer dependency conflicts','Lockfile out of sync'],
+   generic:['Commit your lockfile and install with <code>npm ci</code> (or <code>pip install -r requirements.txt</code>)','Check the failing package supports your runtime version','Remove caches and reinstall: <code>npm cache clean --force</code>','Move packages needed at build time out of devDependencies if the host skips them']},
+  {id:'container', name:'Docker / K8s', icon:'<path d="M3 9h18v10H3z"/><path d="M7 9V5h4v4M13 9V5h4v4"/>', desc:'Images fail to build or pull, or pods keep restarting.', ex:['CrashLoopBackOff','ImagePullBackOff','Exit code 137 (killed)'],
+   generic:['Look at the pod or container logs: <code>kubectl logs &lt;pod&gt; --previous</code>','Describe the pod for events: <code>kubectl describe pod &lt;pod&gt;</code>','Run the image locally: <code>docker run --rm -it &lt;image&gt;</code>','Check image name, tag and registry credentials']}
+];
+// Where each error family sits on the rocket, and the y of its callout
+const PART = {build:['p-build',560,'Body: build'], runtime:['p-runtime',790,'Engine: runtime'], network:['p-network',230,'Antenna: network'], config:['p-config',740,'Fins: config'], dependency:['p-dependency',640,'Boosters: dependencies'], container:['p-container',350,'Payload: containers']};
+
+
+
+
+// ---- scene: stars, tower lattice, fence ----
+let st = '';
+const rnd = n => { const v = Math.sin(n) * 43758.5453; return v - Math.floor(v); };
+for (let i = 0; i < 110; i++) { const x = rnd(i + 1) * 1600 | 0, y = rnd(i + 99) * 560 | 0, r = (i % 5 === 0) ? 1.8 : 1; st += `<circle class="star" cx="${x}" cy="${y}" r="${r}" fill="#dfeaf5" style="animation-delay:${-(i % 7) * .45}s"/>`; }
+$('stars').innerHTML = st;
+let lat = ''; for (let y = 300; y < 840; y += 45) lat += `M954 ${y} L1010 ${y + 45} M1010 ${y} L954 ${y + 45} `;
+$('lattice').setAttribute('d', lat);
+let fe = ''; for (let x = 20; x < 1600; x += 46) { const y = 935 + Math.sin(x / 210) * 10; fe += `<rect x="${x}" y="${y - 40}" width="6" height="48"/>`; }
+fe += '<path d="M0 925 Q400 900 800 920 T1600 915" stroke="#020a0f" stroke-width="4" fill="none"/>';
+$('fence').innerHTML = fe;
+
+// ---- parts highlight + callout ----
+// how far each part flies out when the rocket is taken apart: [dx, dy, degrees, pivot x, pivot y]
+const APART = {'p-network':[0,-170,25,0,250], 'p-container':[0,-110,-14,0,350], 'p-dependency':[-110,30,-10,-80,680], 'p-dependency2':[110,30,10,80,680], 'p-config':[-80,70,-22,-87,750], 'p-config2':[80,70,22,87,750], 'p-runtime':[0,60,0,0,790]};
+let lit = null, apart = 0;
+const placeCallout = () => {
+  if (!lit) return;
+  const m = APART[PART[lit][0]] || [0,0], y = PART[lit][1] + m[1] * apart, x = 1290 + 70 * apart;
+  $('cline').setAttribute('y1', y); $('cline').setAttribute('y2', y); $('cline').setAttribute('x1', x); $('cline').setAttribute('x2', x + 34);
+  $('plabel').setAttribute('y', y + 7); $('plabel').setAttribute('x', x + 42);
+};
+const light = (id, label) => {
+  document.querySelectorAll('.part').forEach(p => p.classList.remove('on'));
+  if (!id || !PART[id]) { lit = null; $('callout').setAttribute('opacity', 0); return; }
+  const [pid, y, name] = PART[id];
+  $(pid).classList.add('on'); if (id === 'dependency') $('p-dependency2').classList.add('on'); if (id === 'config') $('p-config2').classList.add('on');
+  lit = id;
+  $('cline').setAttribute('y1', y); $('cline').setAttribute('y2', y);
+  $('plabel').setAttribute('y', y + 7); $('plabel').textContent = label || name;
+  $('callout').setAttribute('opacity', 1);
+  placeCallout();
+};
+
+// ---- parallax + lift-off, driven by scroll ----
+let fixed = false;
+const tick = () => {
+  const max = document.documentElement.scrollHeight - innerHeight || 1;
+  const p = Math.min(1, scrollY / max);
+  const L = $('launch').getBoundingClientRect();
+  const lp = Math.max(0, Math.min(1, (innerHeight * .6 - L.top) / (innerHeight * 1.1)));
+  $('far').setAttribute('transform', `translate(0 ${p * 30})`);
+  $('mid').setAttribute('transform', `translate(0 ${p * 80})`);
+  $('near').setAttribute('transform', `translate(0 ${p * 160})`);
+  $('rocket').setAttribute('transform', `translate(0 ${-(lp ** 2) * 1100})`);
+  $('flame').setAttribute('opacity', lp > .02 ? 1 : 0);
+  $('smoke').setAttribute('opacity', .7 + lp * .3);
+  $('lamp').classList.toggle('ok', fixed || lp > .02);
+  $('beam').style.display = lp > .02 || apart > .05 ? 'none' : '';
+  // dismantle: ramps up from the console to the systems tour, holds, and reassembles before lift-off
+  const mid = innerHeight / 2, top = id => $(id).getBoundingClientRect().top;
+  const up = Math.max(0, Math.min(1, (mid - top('scan')) / Math.max(1, top('systems') - top('scan'))));
+  const down = Math.max(0, Math.min(1, (mid - top('how')) / Math.max(1, top('launch') - top('how'))));
+  const t = up * (1 - down);
+  apart = t * t * (3 - 2 * t);
+  for (const [id, [dx, dy, r, cx, cy]] of Object.entries(APART))
+    $(id).setAttribute('transform', `translate(${dx * apart} ${dy * apart}) rotate(${r * apart} ${cx} ${cy})`);
+  $('ghost').setAttribute('opacity', apart * .6);
+  $('callout').style.opacity = lp > .02 ? 0 : '';
+  placeCallout();
+};
+addEventListener('scroll', () => requestAnimationFrame(tick), {passive:true});
+addEventListener('resize', tick);
+
+// ---- hero deploy log: a deploy fails, DeployMate diagnoses it, the redeploy passes ----
+const RUNS = [
+  {part:'dependency', err:"Error: Cannot find module 'express'", found:'Missing module', fix:'npm install express --save'},
+  {part:'network', err:'Error: connect ECONNREFUSED 127.0.0.1:5432', found:'Connection refused', fix:'DATABASE_URL=postgres://app@db:5432/app'},
+  {part:'config', err:'Error: listen EADDRINUSE: address already in use :::3000', found:'Port already in use', fix:'app.listen(process.env.PORT || 3000)'},
+  {part:'container', err:'pod/app-7d9f8c  CrashLoopBackOff  (restarts: 6)', found:'Pod keeps crashing', fix:'kubectl logs app-7d9f8c --previous'}
+];
+const script = r => [
+  ['t-mute', '$ git push origin main', 500],
+  ['', '▸ build ........... <b class="t-ok">passed</b>', 450],
+  ['', '▸ tests ........... <b class="t-ok">passed</b>', 450],
+  ['', '▸ deploy .......... <b class="t-bad">failed</b>', 350, 'fail'],
+  ['t-bad', '  ' + esc(r.err), 900],
+  ['t-dm', 'deploymate ▸ scanning ' + esc(PART[r.part][2].split(':')[0].toLowerCase()) + '…', 1100, 'scan'],
+  ['t-dm', 'deploymate ▸ found: ' + esc(r.found), 500],
+  ['t-dm', 'deploymate ▸ fix:   <b class="t-ok">' + esc(r.fix) + '</b>', 900],
+  ['', '▸ redeploy ........ <b class="t-ok">passed ✓</b>', 2600, 'ok']
+];
+let run = 0;
+const heroIdle = () => scrollY < innerHeight * .5 && !type && !$('result').innerHTML;
+const playLog = async () => {
+  const r = RUNS[run++ % RUNS.length], log = $('tlog');
+  log.innerHTML = '';
+  for (const [cls, text, wait, ev] of script(r)) {
+    log.querySelector('.cur')?.remove();
+    log.insertAdjacentHTML('beforeend', `<span class="${cls}">${text}</span>\n<span class="cur"></span>`);
+    // the rocket follows the log: red on failure, the matching part lit while scanning, green once fixed
+    if (heroIdle()) {
+      if (ev === 'fail') { $('status').classList.remove('ok'); $('statusText').textContent = 'Pad 1 · deploy failed · fault unknown'; fixed = false; tick(); }
+      if (ev === 'scan') light(r.part);
+      if (ev === 'ok') { $('status').classList.add('ok'); $('statusText').textContent = 'Pad 1 · fixed · ' + r.found; fixed = true; tick(); }
+    }
+    await new Promise(res => setTimeout(res, wait));
+  }
+  if (heroIdle()) { fixed = false; light(null); tick(); }
+  playLog();
+};
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { script(RUNS[0]).forEach(([cls, text]) => $('tlog').insertAdjacentHTML('beforeend', `<span class="${cls}">${text}</span>\n`)); }
+else setTimeout(playLog, 400); // after the console state below is declared
+tick();
+
+
+// ---- systems list lights each part as it scrolls into view ----
+$('sysList').innerHTML = TYPES.map((t, i) => `<div class="sys" data-t="${t.id}"><span class="n">0${i + 1}</span><div><h3>${PART[t.id][2]}</h3><p>${t.desc}</p><small>${t.ex.join(' · ')}</small></div></div>`).join('');
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { document.querySelectorAll('.sys').forEach(s => s.classList.toggle('on', s === e.target)); light(e.target.dataset.t); } }), {rootMargin:'-45% 0px -45% 0px'});
+document.querySelectorAll('.sys').forEach(s => io.observe(s));
+
+// ---- console ----
+let type = null, img = null, history = [];
+
+$('chips').innerHTML = TYPES.map(t => `<button type="button" class="chip" id="t-${t.id}" data-t="${t.id}" aria-pressed="false">${t.name}</button>`).join('');
+const setType = id => { type = type === id ? null : id; document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.t === type)); light(type); };
+$('chips').addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) setType(c.dataset.t); });
+
+const dropMsg = '<strong>Or upload a screenshot.</strong> Drag it here, paste it, or choose a file (PNG, JPG, WebP, up to 5 MB).';
+const setImg = f => {
+  if (!f || !f.type.startsWith('image/')) return showMsg('That file is not an image. Use PNG, JPG or WebP.');
+  if (f.size > 5e6) return showMsg('That image is over 5 MB. Crop it to the error and try again.');
+  img = f; $('preview').src = URL.createObjectURL(f); $('preview').hidden = false; $('clearImg').hidden = false;
+  $('dropText').innerHTML = `<strong>${esc(f.name || 'Pasted image')}</strong> ready to scan.`;
+};
+$('file').addEventListener('change', e => setImg(e.target.files[0]));
+$('clearImg').addEventListener('click', () => { img = null; $('preview').hidden = true; $('clearImg').hidden = true; $('file').value = ''; $('dropText').innerHTML = dropMsg; });
+const drop = $('drop');
+['dragover','dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
+drop.addEventListener('drop', e => { e.preventDefault(); setImg(e.dataTransfer.files[0]); });
+document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); setImg(f); } });
+
+// Two sample errors per type; clicking the same type again shows the next one
+const EXAMPLES = {
+  build: ["src/App.tsx(12,7): error TS2322: Type 'string' is not assignable to type 'number'.\nFound 1 error.", "<--- Last few GCs --->\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\nnpm ERR! command failed: vite build"],
+  runtime: ["TypeError: Cannot read properties of undefined (reading 'city')\n    at getProfile (/app/src/profile.js:14:28)\n    at Layer.handle (/app/node_modules/express/lib/router/layer.js:95:5)", "ReferenceError: window is not defined\n    at Home (/app/.next/server/pages/index.js:1:220)"],
+  network: ["Access to fetch at 'https://api.myapp.com/users' from origin 'https://myapp.com' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.", "Error: connect ECONNREFUSED 127.0.0.1:5432\n    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1555:16)"],
+  config: ["Error: listen EADDRINUSE: address already in use :::3000\n    at Server.setupListenHandle [as _listen2] (node:net:1817:16)", "Error: API_KEY environment variable is not set\n    at Object.<anonymous> (/app/src/config.js:4:9)"],
+  dependency: ["npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree\nnpm ERR! Found: react@18.2.0\nnpm ERR! Could not resolve dependency:\nnpm ERR! peer react@\"^17.0.0\" from react-beautiful-dnd@13.1.1", "Error: Cannot find module 'express'\nRequire stack:\n- /app/server.js\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1145:15)"],
+  container: ["Warning  BackOff  kubelet  Back-off restarting failed container app in pod app-7d9f8c-xk2lp\nSTATUS: CrashLoopBackOff   RESTARTS: 6", "Failed to pull image \"ghcr.io/acme/app:latset\": manifest unknown\nWarning  Failed  kubelet  Error: ErrImagePull"]
+};
+const exIdx = {};
+$('examples').insertAdjacentHTML('beforeend', TYPES.map(t => `<button type="button" data-ex="${t.id}">${t.name}</button>`).join(''));
+$('examples').addEventListener('click', e => {
+  const b = e.target.closest('[data-ex]'); if (!b) return;
+  const id = b.dataset.ex, list = EXAMPLES[id];
+  exIdx[id] = ((exIdx[id] ?? -1) + 1) % list.length;
+  if (type !== id) setType(id);
+  $('err').value = list[exIdx[id]];
+  $('err').dispatchEvent(new Event('input', {bubbles:true}));
+  // fill only: the user runs the diagnosis themselves
+  $('result').innerHTML = ''; $('go').focus();
+});
+
+const showMsg = m => { $('result').innerHTML = `<div class="res"><p>${esc(m)}</p></div>`; };
+
+// ---- talking to the backend ----
+const api = async (path, opts) => {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Server error (${r.status}).`);
+  return data;
+};
+
+// The solution block: cause, numbered fix steps with commands, and one button to copy it all
+const step = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const solution = d => {
+  const all = `${d.title}\nCause: ${d.cause}\nSolution:\n` + d.fixes.map((f, i) => `${i + 1}. ${f.step}${f.command ? `\n   ${f.command}` : ''}`).join('\n') + (d.code ? `\n\nFixed code (${d.code.file}):\n${d.code.after}` + (d.code.explain?.length ? `\n\nWhat changed and why:\n` + d.code.explain.map(x => `- ${x}`).join('\n') : '') : '');
+  return `<p><strong>Likely cause:</strong> ${esc(d.cause)}</p>
+    <div class="soltop"><h4>Solution</h4><button type="button" class="btn sec" data-copy="${esc(all)}" data-label="Copy solution">Copy solution</button></div>
+    <ol>${d.fixes.map(f => `<li>${step(f.step)}${f.command ? `<div class="cmd"><code>${esc(f.command)}</code><button type="button" data-copy="${esc(f.command)}">Copy</button></div>` : ''}</li>`).join('')}</ol>
+    ${d.code ? `<div class="soltop"><h4>Fixed code</h4><span class="file">${esc(d.code.file)}</span></div>
+    ${d.code.before ? `<div class="code bad"><span>Before</span><pre><code>${esc(d.code.before)}</code></pre></div>` : ''}
+    <div class="code good"><span>After</span><button type="button" data-copy="${esc(d.code.after)}">Copy</button><pre><code>${esc(d.code.after)}</code></pre></div>
+    ${d.code.explain?.length ? `<div class="explain"><h5>What changed and why</h5><ul>${d.code.explain.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}` : ''}`;
+};
+const render = (d, note) => {
+  const tname = TYPES.find(t => t.id === d.category)?.name || d.category || 'General';
+  $('result').innerHTML = `<div class="res">
+    <h3>${esc(d.title)}</h3>
+    <div class="meta"><span class="tag hi">${esc(tname)}</span><span class="tag">${esc(d.confidence)} confidence</span><span class="tag">${esc(d.source)}</span></div>
+    ${note ? `<p class="hint">${esc(note)}</p>` : ''}
+    ${d.extracted ? `<p><strong>Error read:</strong> <code>${esc(d.extracted)}</code></p>` : ''}
+    ${solution(d)}
+  </div>`;
+  // the product's own touch: the rocket shows where the fault is and goes green
+  fixed = d.confidence !== 'Low';
+  light(d.category);
+  $('status').classList.toggle('ok', fixed);
+  $('statusText').textContent = fixed ? `Pad 1 · fault found · ${d.title}` : 'Pad 1 · deploy failed · checklist ready';
+  tick();
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy'; }
+  setTimeout(() => b.textContent = b.dataset.label || 'Copy', 1500);
+});
+
+// ---- History: stored by the backend (SQLite) ----
+const drawHist = () => {
+  const n = history.length;
+  $('hcount').textContent = n ? `${n} diagnos${n === 1 ? 'is' : 'es'}, newest first. Saved on the DeployMate server.` : 'Every diagnosis you run, newest first. Saved on the DeployMate server.';
+  $('hclear').hidden = !n;
+  $('hist').innerHTML = n ? history.map((h, i) => `<div class="hrow">
+    <button type="button" data-i="${i}" aria-label="Open diagnosis: ${esc(h.title)}">
+      <h3>${esc(h.title)}</h3>
+      <div class="meta"><span class="tag hi">${esc(TYPES.find(t => t.id === h.category)?.name || h.category || 'General')}</span><span class="tag">${esc(h.confidence)} confidence</span><span>${esc(h.source)}</span><span>${new Date(h.at).toLocaleString()}</span>${h.img ? '<span>with screenshot</span>' : ''}</div>
+      ${h.input ? `<code>${esc(h.input.split('\n')[0])}</code>` : ''}
+    </button>
+    <button type="button" class="del" data-del="${i}" aria-label="Delete ${esc(h.title)}">✕</button>
+    <details class="sol"><summary>Show solution</summary><div class="res">${solution(h)}</div></details>
+  </div>`).join('') : '<p class="empty">No diagnoses yet. Scan an error and it will show up here.</p>';
+};
+const loadHist = async () => {
+  try { history = (await api('/api/history')).items; drawHist(); }
+  catch { $('hist').innerHTML = '<p class="empty">Could not load History. Is the backend running?</p>'; }
+};
+$('hist').addEventListener('click', async e => {
+  const d = e.target.closest('[data-del]');
+  if (d) { const h = history[+d.dataset.del]; try { await api(`/api/history/${h.id}`, {method:'DELETE'}); } catch (err) { return showMsg(err.message); } return loadHist(); }
+  const b = e.target.closest('[data-i]');
+  if (b) { const h = history[b.dataset.i]; render(h); if (h.input) $('err').value = h.input; $('scan').scrollIntoView(); }
+});
+// two-step clear instead of confirm()
+$('hclear').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  if (b.dataset.armed) { delete b.dataset.armed; b.textContent = 'Clear all'; try { await api('/api/history', {method:'DELETE'}); } catch (err) { return showMsg(err.message); } loadHist(); }
+  else { b.dataset.armed = 1; b.textContent = 'Tap again to clear'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear all'; }, 3000); }
+});
+loadHist();
+// every visit starts clean: no leftover error text, screenshot or result (History is kept)
+const fresh = () => { $('err').value = ''; $('result').innerHTML = ''; if (img) $('clearImg').click(); };
+fresh();
+addEventListener('pageshow', e => { if (e.persisted) fresh(); });
+
+// ---- diagnose: the backend matches known errors and asks Gemini for the rest ----
+$('diagnose').addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = $('err').value.trim();
+  if (!text && !img && !type) return showMsg('Choose a system, paste the error, or upload a screenshot first.');
+  const go = $('go'), form = new FormData();
+  form.append('type', type || ''); form.append('text', text);
+  if (img) form.append('image', img, img.name || 'screenshot.png');
+  go.disabled = true; go.innerHTML = '<span class="spin"></span>Scanning…';
+  try { const r = await api('/api/diagnose', {method:'POST', body:form}); render(r.result, r.note); loadHist(); }
+  catch (err) { showMsg(err.message === 'Failed to fetch' ? 'Cannot reach the DeployMate server. Start it with: python backend/app.py' : err.message); }
+  finally { go.disabled = false; go.textContent = 'Diagnose error'; }
+});
+
+(async () => {
+  try {
+    const h = await api('/api/health');
+    $('mode').textContent = h.ai ? `AI diagnosis is on (${h.model}): screenshots and unfamiliar errors are read by Gemini. ${h.known_errors} common errors match instantly.`
+      : `AI is off: add GEMINI_API_KEY to backend/.env to read screenshots and unfamiliar errors. ${h.known_errors} common errors still match instantly.`;
+  } catch { $('mode').textContent = 'Cannot reach the DeployMate server. Start it with: python backend/app.py'; }
+})();
+}
+</script>
+<!-- Octopus mascot: watches the cursor, leans toward it, bobs at buttons, grabs clicks with a tentacle, reacts to diagnoses -->
+<svg id="tongue" aria-hidden="true"><line id="tline" stroke="#1aa597" stroke-width="9" stroke-linecap="round"/><circle id="ttip" r="9" fill="#5ff0dc" stroke="#1aa597" stroke-width="3"/></svg>
+<div id="frog" aria-hidden="true">
+  <div id="bubble"></div>
+  <svg id="frogsvg" viewBox="0 0 120 112">
+    <defs><linearGradient id="skin" x1="0" x2="1"><stop offset="0" stop-color="#5ff0dc"/><stop offset="1" stop-color="#138a80"/></linearGradient></defs>
+    <ellipse cx="60" cy="108" rx="46" ry="4" fill="#000" opacity=".35"/>
+    <g id="fbody">
+      <g fill="#1aa597" stroke="#1aa597" stroke-width="9" stroke-linecap="round">
+        <path class="tent" d="M30 66 Q14 84 22 100" fill="none"/><path class="tent" d="M42 70 Q34 90 40 104" fill="none" style="animation-delay:-.4s"/>
+        <path class="tent" d="M54 72 Q52 92 50 106" fill="none" style="animation-delay:-.8s"/><path class="tent" d="M66 72 Q68 92 70 106" fill="none" style="animation-delay:-1.2s"/>
+        <path class="tent" d="M78 70 Q86 90 80 104" fill="none" style="animation-delay:-1.6s"/><path class="tent" d="M90 66 Q106 84 98 100" fill="none" style="animation-delay:-2s"/>
+      </g>
+      <path d="M20 62 Q18 12 60 12 Q102 12 100 62 Q100 76 60 76 Q20 76 20 62Z" fill="url(#skin)"/>
+      <circle cx="36" cy="28" r="3" fill="#9ff7ea" opacity=".7"/><circle cx="44" cy="22" r="2" fill="#9ff7ea" opacity=".7"/>
+      <circle cx="44" cy="46" r="12" fill="#f4fbff"/><circle cx="76" cy="46" r="12" fill="#f4fbff"/>
+      <circle class="pupil" cx="44" cy="46" r="5.5" fill="#071620"/><circle class="pupil" cx="76" cy="46" r="5.5" fill="#071620"/>
+      <ellipse class="lid" cx="44" cy="46" rx="13" ry="13" fill="#3fd9c6"/><ellipse class="lid" cx="76" cy="46" rx="13" ry="13" fill="#25b3a5"/>
+      <circle cx="32" cy="62" r="5" fill="#ff6f91" opacity=".5"/><circle cx="88" cy="62" r="5" fill="#ff6f91" opacity=".5"/>
+      <path id="mouth" d="M50 64 Q60 72 70 64" fill="none" stroke="#06413c" stroke-width="3" stroke-linecap="round"/>
+      <!-- a tiny lime hard hat: it works on deploys -->
+      <path d="M42 18 Q60 -2 78 18Z" fill="#c6ff3d"/><rect x="38" y="16" width="44" height="5" rx="2.5" fill="#a8e021"/>
+    </g>
+  </svg>
+</div>
+<style>
+#frog{position:fixed;left:clamp(10px,2vw,28px);bottom:12px;width:104px;z-index:6;pointer-events:auto;cursor:pointer;user-select:none}
+#frogsvg{display:block;width:100%;overflow:visible}
+.tent{transform-box:fill-box;transform-origin:50% 0;animation:sway 2.4s ease-in-out infinite alternate}
+@keyframes sway{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+#fbody{transform-box:view-box;transform-origin:60px 104px;transition:transform .25s ease-out}
+.lid{transform-box:fill-box;transform-origin:center top;transform:scaleY(0);transition:transform .08s}
+#frog.blink .lid{transform:scaleY(1)}
+#frog.hop #frogsvg{animation:hop .5s cubic-bezier(.3,.7,.4,1)}
+@keyframes hop{40%{transform:translateY(-26px) scaleY(1.05)}70%{transform:translateY(0) scaleY(.92)}}
+#bubble{position:absolute;bottom:100%;left:58px;margin-bottom:4px;background:#f4fbff;color:#071620;font:600 13px/1.3 "IBM Plex Sans",sans-serif;padding:8px 12px;border-radius:12px 12px 12px 2px;white-space:nowrap;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s;pointer-events:none}
+#bubble.on{opacity:1;transform:none}
+#tongue{position:fixed;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;overflow:visible}
+@media(max-width:760px){#frog{width:72px}#bubble{left:40px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){#frog.hop #frogsvg,.tent{animation:none}#tongue{display:none}}
+</style>
+<script>
+{
+const frog = document.getElementById('frog'), body = document.getElementById('fbody'), svg = document.getElementById('frogsvg');
+const pupils = [...frog.querySelectorAll('.pupil')], bubble = document.getElementById('bubble');
+const line = document.getElementById('tline'), tip = document.getElementById('ttip');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let mx = innerWidth / 2, my = innerHeight / 2, busy = false, bubbleT;
+
+// map a point in the frog's 120x104 drawing to the page
+const pagePt = (x, y) => { const r = svg.getBoundingClientRect(); return [r.left + x * r.width / 120, r.top + y * r.height / 112]; };
+const say = (text, ms = 2200) => { bubble.textContent = text; bubble.classList.add('on'); clearTimeout(bubbleT); bubbleT = setTimeout(() => bubble.classList.remove('on'), ms); };
+const hop = () => { if (still) return; frog.classList.remove('hop'); void frog.offsetWidth; frog.classList.add('hop'); };
+
+const look = () => {
+  pupils.forEach((p, i) => {
+    const cx = i ? 76 : 44, [ex, ey] = pagePt(cx, 46), a = Math.atan2(my - ey, mx - ex), d = Math.min(5, Math.hypot(mx - ex, my - ey) / 40);
+    p.setAttribute('cx', cx + Math.cos(a) * d); p.setAttribute('cy', 46 + Math.sin(a) * d);
+  });
+  const [fx] = pagePt(60, 60);
+  body.style.transform = `rotate(${Math.max(-12, Math.min(12, (mx - fx) / 60))}deg)`;
+};
+addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; requestAnimationFrame(look); }, {passive:true});
+look();
+
+// blink now and then
+const blink = () => { frog.classList.add('blink'); setTimeout(() => frog.classList.remove('blink'), 140); setTimeout(blink, 2500 + Math.random() * 3500); };
+setTimeout(blink, 2000);
+
+// hop when the cursor reaches a button
+let lastBtn = null;
+addEventListener('pointerover', e => { const b = e.target.closest('.btn, .chip, [data-ex]'); if (b && b !== lastBtn) { lastBtn = b; hop(); } if (!b) lastBtn = null; });
+
+// catch a click with the tongue (does not block the click itself)
+const flick = (tx, ty) => {
+  if (still || busy) return;
+  busy = true;
+  const [sx, sy] = pagePt(78, 72), len = Math.hypot(tx - sx, ty - sy), max = Math.min(len, 360), ux = (tx - sx) / len, uy = (ty - sy) / len;
+  line.setAttribute('x1', sx); line.setAttribute('y1', sy);
+  const t0 = performance.now();
+  const step = now => {
+    const t = (now - t0) / 320, k = t < .5 ? t * 2 : Math.max(0, 2 - t * 2), x = sx + ux * max * k, y = sy + uy * max * k;
+    line.setAttribute('x2', x); line.setAttribute('y2', y); tip.setAttribute('cx', x); tip.setAttribute('cy', y);
+    if (t < 1) requestAnimationFrame(step); else { line.setAttribute('x2', sx); line.setAttribute('y2', sy); tip.setAttribute('cx', -99); busy = false; }
+  };
+  requestAnimationFrame(step);
+};
+tip.setAttribute('cx', -99);
+addEventListener('pointerdown', e => { if (!frog.contains(e.target)) flick(e.clientX, e.clientY); });
+
+// in-page links (top-right menu, buttons, next arrows): scroll there in script and say where we're going
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#"]'); if (!a) return;
+  const t = document.getElementById(a.getAttribute('href').slice(1)); if (!t) return;
+  e.preventDefault();
+  t.scrollIntoView({behavior: still ? 'auto' : 'smooth'});
+  if (a.closest('header nav')) { hop(); say('Swimming to ' + a.textContent.toLowerCase() + '!', 1600); }
+});
+
+frog.addEventListener('click', () => { hop(); say(['Eight arms, zero bugs.', 'Drop an error on me.', 'Paste a log, I\u2019ll find the fault.'][Math.random() * 3 | 0]); });
+
+// react to the deploy status: worried while it fails, grinning once fixed
+const mouth = document.getElementById('mouth'), status = document.getElementById('status');
+new MutationObserver(() => {
+  const ok = status.classList.contains('ok');
+  mouth.setAttribute('d', ok ? 'M46 62 Q60 76 74 62' : 'M50 68 Q60 62 70 68');
+}).observe(status, {attributes:true, attributeFilter:['class']});
+new MutationObserver(() => {
+  const h = document.querySelector('#result .res h3');
+  if (h) { hop(); say(status.classList.contains('ok') ? 'Found it! ' + h.textContent : 'Here\u2019s a checklist.'); }
+}).observe(document.getElementById('result'), {childList:true});
+}
+</script>
+</body>
+</html>

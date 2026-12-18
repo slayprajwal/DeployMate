@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Setup (venv + packages)",
+      "type": "shell",
+      "command": "python -m venv .venv; .venv\\Scripts\\python -m pip install -r backend\\requirements.txt",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run DeployMate AI",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python backend\\app.py",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Run tests",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python -m unittest discover -s backend\\tests -v",
+      "problemMatcher": []
+    }
+  ]
+}
